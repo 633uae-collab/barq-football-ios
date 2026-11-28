@@ -481,7 +481,7 @@ struct CompetitionPickStep: View {
                 LazyVGrid(columns: cols, spacing: 12) {
                     ForEach(shown) { l in
                         let ar = (UserDefaults.standard.string(forKey: "lang") ?? "ar") != "en"
-                        PickTile(id: "ob-comp-\(l.id)", name: ar ? l.displayName : l.name, logo: l.logo, on: selected.contains(l.id)) {
+                        PickTile(id: "ob-comp-\(l.id)", name: ar ? l.displayName : l.name, logo: l.logo, on: selected.contains(l.id), showsCrestBackdrop: kind != "League") {
                             if selected.contains(l.id) { selected.remove(l.id) } else { selected.insert(l.id) }
                         }
                     }
