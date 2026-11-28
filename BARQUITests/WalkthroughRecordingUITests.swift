@@ -1,7 +1,7 @@
 import XCTest
 
 /// Real-time walkthrough of FOTIQ for the screen recording (workflow: walkthrough-video.yml).
-/// Tolerant: missing elements are logged (WALK SKIP) and the walk continues; it never fails the recording.
+/// Home is required. Optional or unavailable screens are logged; review the footage before claiming coverage.
 final class WalkthroughRecordingUITests: XCTestCase {
     override func setUp() { continueAfterFailure = true }
     var app: XCUIApplication!
@@ -32,7 +32,8 @@ final class WalkthroughRecordingUITests: XCTestCase {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["WALKTHROUGH"] == "1", "only in walkthrough-video workflow")
         let t0 = Date()
         app = XCUIApplication.fotiq(); app.launchArguments = ["-lang", "ar"]; app.launch()
-        log("1 launch nav=\(app.navigationBars["FOTIQ"].waitForExistence(timeout: 60))")
+        XCTAssertTrue(el("home-notifications").waitForExistence(timeout: 45), "the recorded walkthrough must start on Home after onboarding")
+        log("1 Home visible")
         let hero = el("home-hero"), empty = el("hero-empty")
         let dl = Date().addingTimeInterval(150)
         while !hero.exists && !empty.exists && Date() < dl { sleep(1) }
@@ -110,11 +111,18 @@ final class WalkthroughRecordingUITests: XCTestCase {
             let s = el("home-settings")
             if s.waitForExistence(timeout: 10) { s.tap(); pause(5); slowUp(4); slowDown(3); log("8 settings shown"); back() } else { log("8 SKIP settings button") }
         }
-        // Leagues list + favorites tab
-        _ = tab("المفضلة"); pause(5)
-        _ = tab("الرئيسية")
-        // pad to >= 5.5 min real time on the home screen (live refreshes visible)
-        while Date().timeIntervalSince(t0) < 330 { app.swipeUp(velocity: .slow); pause(6); app.swipeDown(velocity: .slow); pause(6) }
+        if tab("المفضلة") { log("9 favorites shown"); pause(5) }
+        if tab("المباريات") { log("10 matches shown"); pause(5) }
+        if tab("الرئيسية") {
+            let notifications = el("home-notifications")
+            if notifications.waitForExistence(timeout: 10) && notifications.isHittable {
+                notifications.tap(); pause(5); log("11 notifications opened"); back()
+            }
+            let news = el("home-news")
+            if news.exists && news.isHittable {
+                news.tap(); pause(5); log("12 news opened")
+            }
+        }
         log("done elapsed=\(Int(Date().timeIntervalSince(t0)))s")
     }
 }
