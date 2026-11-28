@@ -125,7 +125,6 @@ jobs:
           set -euo pipefail
           mkdir -p out/full
           git rev-parse HEAD > out/full/head.txt
-          xcrun simctl status_bar "$UDID" override --time "9:41" --dataNetwork wifi --wifiMode active --wifiBars 3 --cellularMode active --cellularBars 4 --batteryState unplugged --batteryLevel 100
           xcrun simctl io "$UDID" recordVideo --codec=h264 --force out/full/FOTIQ-app-pages.mp4 > out/full/recorder.log 2>&1 &
           REC=$!
           stop_video() { kill -INT "$REC" 2>/dev/null || true; wait "$REC" || true; }
