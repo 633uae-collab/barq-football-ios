@@ -8,6 +8,26 @@ concurrency:
   group: fotiq-release-sanity
   cancel-in-progress: true
 jobs:
+  cleanup:
+    # Only our two inherited simulator runs, queued before this branch was
+    # excluded from the full live-data workflow.
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Stop the inherited checks on this review branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for run in 46211143299 46211166318; do
+            url="repos/$GITHUB_REPOSITORY/actions/runs/$run"
+            read -r branch name status < <(gh api "$url" --jq '[.head_branch, .name, .status] | @tsv' | tr ' ' '_')
+            if [[ "$branch" == "codex/fotiq-release-sanity" && "$name" == "iOS_build" && "$status" != "completed" ]]; then
+              gh api --method POST "$url/cancel"
+            fi
+          done
   simulator:
     if: github.event.repository.private == false
     runs-on: macos-26
@@ -43,7 +63,7 @@ jobs:
         timeout-minutes: 13
         run: |
           set -o pipefail
-          xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -destination "id=$UDID" -derivedDataPath dd-unit -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -resultBundlePath qa/unit.xcresult test \
+          xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -destination "id=$UDID" -derivedDataPath dd-unit FOTIQ_API_BASE=https://127.0.0.1:9 -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -resultBundlePath qa/unit.xcresult test \
             -only-testing:BARQTests/P0PersistenceTests \
             -only-testing:BARQTests/P0OnboardingTests \
             -only-testing:BARQTests/HomeFeedTests \
@@ -56,7 +76,7 @@ jobs:
         timeout-minutes: 16
         run: |
           set -o pipefail
-          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "id=$UDID" -derivedDataPath dd-ui -configuration Release -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -resultBundlePath qa/ui.xcresult test \
+          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "id=$UDID" -derivedDataPath dd-ui FOTIQ_API_BASE=https://127.0.0.1:9 -configuration Release -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -resultBundlePath qa/ui.xcresult test \
             -only-testing:BARQUITests/LaunchJourneyUITests \
             -only-testing:BARQUITests/P0OfflineOnboardingUITests \
             -only-testing:BARQUITests/PremiumExperienceUITests/testAnalystTabUsesTheAnimatedEmblem \
