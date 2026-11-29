@@ -57,7 +57,7 @@ struct RootView: View {
             Tab(value: AppTab.search, role: .search) { NavigationStack { SearchView() } }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .background(AnalystTabBarEmblemInstaller().frame(width: 0, height: 0))
+        .background(AnalystTabBarEmblemInstaller(selection: tab).frame(width: 0, height: 0))
         .sheet(item: Binding(get: { deepLink.fixtureId.map { IdBox(id: $0) } }, set: { deepLink.fixtureId = $0?.id })) { box in
             NavigationStack { MatchCenterView(fixtureId: box.id) }
         }

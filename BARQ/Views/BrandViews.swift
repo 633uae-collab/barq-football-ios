@@ -83,6 +83,7 @@ struct AnalystEmblem: View {
 /// Glass material, dimensions, ordering, text, hit testing and accessibility fully
 /// system-owned; it hides only the analyst button's placeholder UIImageView.
 struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
+    let selection: AppTab
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -100,11 +101,11 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
 
     func updateUIView(_ uiView: ProbeView, context: Context) {
         context.coordinator.updateMotion(active: scenePhase == .active, reduced: reduceMotion)
-        context.coordinator.scheduleInstall(from: uiView)
+        context.coordinator.refresh(from: uiView, selection: selection)
     }
 
     static func dismantleUIView(_ uiView: ProbeView, coordinator: Coordinator) {
-        coordinator.removeInstalledEmblem()
+        coordinator.stop()
     }
 
     final class ProbeView: UIView {
@@ -120,6 +121,8 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         private weak var placeholderImage: UIImageView?
         private var host: UIHostingController<AnyView>?
         private var installTask: Task<Void, Never>?
+        private var selectionRefresh: Task<Void, Never>?
+        private var lastSelection: AppTab?
         private var active = false
         private var reduced = false
 
@@ -135,10 +138,32 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
             host?.rootView = emblem()
         }
 
+        func refresh(from probe: UIView, selection: AppTab) {
+            let changed = lastSelection != nil && lastSelection != selection
+            lastSelection = selection
+            scheduleInstall(from: probe)
+            guard changed else { return }
+            selectionRefresh?.cancel()
+            selectionRefresh = Task { @MainActor [weak self, weak probe] in
+                // iOS 26 swaps icon layers as its native selection animation
+                // settles. Rebind once after that animation, never per frame.
+                do { try await Task.sleep(for: .milliseconds(500)) } catch { return }
+                guard let self, let probe, probe.window != nil else { return }
+                self.removeInstalledEmblem()
+                self.scheduleInstall(from: probe)
+            }
+        }
+
         func scheduleInstall(from probe: UIView) {
-            guard let window = probe.window else { removeInstalledEmblem(); return }
+            guard let window = probe.window else { stop(); return }
             if let button = analystButton, let image = placeholderImage,
-               button.window === window, image.isDescendant(of: button), host?.view.superview === button { return }
+               button.window === window, image.isDescendant(of: button),
+               let tabBar = button.owningTabBar, let hostedView = host?.view,
+               hostedView.superview === tabBar {
+                if tabBar.subviews.last !== hostedView { tabBar.bringSubviewToFront(hostedView) }
+                image.isHidden = true
+                return
+            }
             if host != nil { removeInstalledEmblem() }
             guard installTask == nil else { return }
             installTask = Task { @MainActor [weak self, weak probe] in
@@ -159,16 +184,18 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         }
 
         private func install(in root: UIView) -> Bool {
-            guard let tabBar = root.firstDescendant(of: UITabBar.self) else { return false }
+            guard let tabBar = root.allDescendants(of: UITabBar.self).first(where: { !$0.isHidden && $0.window != nil && !$0.bounds.isEmpty }) else { return false }
             let buttons = tabBar.allDescendants(of: UIControl.self)
             let identifiers: Set<String> = ["المحلل", "Analyst", L.s("المحلل")]
-            guard let button = buttons.first(where: { control in
-                [control.accessibilityLabel, control.accessibilityIdentifier].compactMap { $0 }
+            let labeled = buttons.first { control in
+                guard !control.isHidden, !control.bounds.isEmpty else { return false }
+                let hints = [control.accessibilityLabel, control.accessibilityIdentifier]
+                    + control.allDescendants(of: UILabel.self).map(\.text)
+                return hints.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
                     .contains(where: identifiers.contains)
-            }) else { return false }
-            guard let imageView = button.allDescendants(of: UIImageView.self).first(where: { !$0.isHidden }) else {
-                return false
             }
+            guard let button = labeled, let imageView = button.allDescendants(of: UIImageView.self)
+                .first(where: { !$0.isHidden && $0.image != nil }) else { return false }
 
             imageView.isHidden = true
             // The visible ring occupies 140/170 of the artwork. At 30 points its
@@ -179,7 +206,7 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
             controller.view.translatesAutoresizingMaskIntoConstraints = false
             let parent = button.nearestViewController
             parent?.addChild(controller)
-            button.addSubview(controller.view)
+            tabBar.addSubview(controller.view)
             NSLayoutConstraint.activate([
                 controller.view.widthAnchor.constraint(equalToConstant: 30),
                 controller.view.heightAnchor.constraint(equalToConstant: 30),
@@ -194,7 +221,13 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
             return true
         }
 
-        func removeInstalledEmblem() {
+        func stop() {
+            selectionRefresh?.cancel()
+            selectionRefresh = nil
+            removeInstalledEmblem()
+        }
+
+        private func removeInstalledEmblem() {
             installTask?.cancel()
             installTask = nil
             host?.willMove(toParent: nil)
@@ -218,10 +251,11 @@ private extension UIView {
         return nil
     }
 
-    func firstDescendant<T: UIView>(of type: T.Type) -> T? {
-        if let match = self as? T { return match }
-        for child in subviews {
-            if let match = child.firstDescendant(of: type) { return match }
+    var owningTabBar: UITabBar? {
+        var view: UIView? = self
+        while let current = view {
+            if let tabBar = current as? UITabBar { return tabBar }
+            view = current.superview
         }
         return nil
     }
