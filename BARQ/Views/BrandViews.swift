@@ -145,12 +145,13 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
             guard changed else { return }
             settleTask?.cancel()
             settleTask = Task { @MainActor [weak self, weak probe] in
-                do { try await Task.sleep(for: .milliseconds(550)) } catch { return }
-                guard let self, let probe, probe.window != nil else { return }
-                // Retain the original button-local hosting layout. Only rebind
-                // after UIKit has replaced the native selected/unselected icon.
-                self.removeInstalledEmblem()
-                self.scheduleInstall(from: probe)
+                // UIKit can replace the tab button or just its image during a
+                // selection transition. Keep the live host if both survive.
+                for delay in [150, 400, 700, 1000] {
+                    do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
+                    guard let self, let root = probe?.window else { return }
+                    _ = self.install(in: root)
+                }
             }
         }
 
@@ -179,15 +180,32 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
 
         private func install(in root: UIView) -> Bool {
             guard let tabBar = root.firstDescendant(of: UITabBar.self) else { return false }
-            let buttons = tabBar.allDescendants(of: UIControl.self)
             let identifiers: Set<String> = ["المحلل", "Analyst", L.s("المحلل")]
-            guard let button = buttons.first(where: { control in
+            let candidates = tabBar.allDescendants(of: UIControl.self).reversed().filter { control in
+                control.isVisible(in: tabBar) &&
                 [control.accessibilityLabel, control.accessibilityIdentifier].compactMap { $0 }
                     .contains(where: identifiers.contains)
-            }) else { return false }
-            guard let imageView = button.allDescendants(of: UIImageView.self).first(where: { !$0.isHidden }) else {
-                return false
             }
+            let hitButton = candidates.first { control in
+                let center = CGPoint(x: control.bounds.midX, y: control.bounds.midY)
+                let hit = tabBar.hitTest(control.convert(center, to: tabBar), with: nil)
+                return hit === control || hit?.isDescendant(of: control) == true
+            }
+            guard let button = hitButton ?? candidates.first else { return false }
+            let visibleImage = button.allDescendants(of: UIImageView.self).first { image in
+                if let overlay = host?.view, image.isDescendant(of: overlay) { return false }
+                return image.isVisible(in: button)
+            }
+            if button === analystButton, let image = placeholderImage,
+               image.isDescendant(of: button), image.superview?.isVisible(in: button) == true,
+               visibleImage == nil || visibleImage === image,
+               let overlay = host?.view, overlay.superview === button {
+                image.isHidden = true
+                if button.subviews.last !== overlay { button.bringSubviewToFront(overlay) }
+                return true
+            }
+            guard let imageView = visibleImage else { return false }
+            if host != nil { detachEmblem() }
 
             // The visible ring occupies 140/170 of the artwork. At 30 points its
             // visible diameter is ~25 points, matching the native soccerball.
@@ -222,6 +240,10 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         private func removeInstalledEmblem() {
             installTask?.cancel()
             installTask = nil
+            detachEmblem()
+        }
+
+        private func detachEmblem() {
             host?.willMove(toParent: nil)
             host?.view.removeFromSuperview()
             host?.removeFromParent()
@@ -234,6 +256,17 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
 }
 
 private extension UIView {
+    func isVisible(in ancestor: UIView) -> Bool {
+        guard !bounds.isEmpty, ancestor.bounds.intersects(convert(bounds, to: ancestor)) else { return false }
+        var current: UIView? = self
+        while let view = current {
+            if view.isHidden || view.alpha <= 0.01 { return false }
+            if view === ancestor { return true }
+            current = view.superview
+        }
+        return false
+    }
+
     var nearestViewController: UIViewController? {
         var responder: UIResponder? = self
         while let current = responder {
