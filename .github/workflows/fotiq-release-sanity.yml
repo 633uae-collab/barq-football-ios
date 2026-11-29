@@ -1,0 +1,75 @@
+name: FOTIQ iPhone quality check
+on:
+  push:
+    branches: [codex/fotiq-release-sanity]
+permissions:
+  contents: read
+concurrency:
+  group: fotiq-release-sanity
+  cancel-in-progress: true
+jobs:
+  simulator:
+    if: github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the verified Apple Silicon simulator and build tools
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          mkdir -p qa
+          git rev-parse HEAD > qa/head.txt
+          xcodebuild -version > qa/xcode.txt
+          xcrun simctl list devices available -j > qa/devices.json
+          UDID=$(python3 -c 'import json; print(next(x["udid"] for k,v in json.load(open("qa/devices.json"))["devices"].items() if k.endswith("iOS-26-5") for x in v if x["name"] == "iPhone 17 Pro"))')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/tools"
+          "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
+          xcrun simctl bootstatus "$UDID" -b
+          for attempt in {1..3}; do
+            xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -showdestinations > qa/destinations.log 2>&1 || true
+            if grep -Fq "$UDID" qa/destinations.log; then break; fi
+            sleep 5
+          done
+          grep -F "$UDID" qa/destinations.log
+      - name: Check local logic and saved data
+        id: unit
+        timeout-minutes: 13
+        run: |
+          set -o pipefail
+          xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -destination "id=$UDID" -derivedDataPath dd-unit -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -resultBundlePath qa/unit.xcresult test \
+            -only-testing:BARQTests/P0PersistenceTests \
+            -only-testing:BARQTests/P0OnboardingTests \
+            -only-testing:BARQTests/HomeFeedTests \
+            -only-testing:BARQTests/TimelineOrderTests \
+            -only-testing:BARQTests/NotificationGroupingTests \
+            -only-testing:BARQTests/NewsFeedTests \
+            -only-testing:BARQTests/AnalystConversationTests 2>&1 | tee qa/unit.log
+      - name: Check native selection, navigation and the rotating Analyst mark
+        if: success() || steps.unit.outcome == 'failure'
+        timeout-minutes: 16
+        run: |
+          set -o pipefail
+          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "id=$UDID" -derivedDataPath dd-ui -configuration Release -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- -resultBundlePath qa/ui.xcresult test \
+            -only-testing:BARQUITests/LaunchJourneyUITests \
+            -only-testing:BARQUITests/P0OfflineOnboardingUITests \
+            -only-testing:BARQUITests/PremiumExperienceUITests/testAnalystTabUsesTheAnimatedEmblem \
+            -only-testing:BARQUITests/PremiumExperienceUITests/testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs \
+            -only-testing:BARQUITests/PremiumExperienceUITests/testBackgroundResumeDoesNotRestartLaunchOrOnboarding \
+            -only-testing:BARQUITests/FOTIQUITests/testSettingsAndCalendarOpen \
+            -only-testing:BARQUITests/FOTIQPersistenceUITests/testNotificationFilters 2>&1 | tee qa/ui.log
+      - name: Keep the verification logs and original frames
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fotiq-release-sanity
+          path: |
+            qa/
+            /tmp/fotiq-launch-shots/
+          retention-days: 7

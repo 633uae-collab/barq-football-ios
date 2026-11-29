@@ -51,6 +51,13 @@ enum ClubDirectory {
     static func matching(_ teams: [TeamRef], query: String) -> [TeamRef] {
         teams.filter { $0.name.localizedCaseInsensitiveContains(query) || (aliases[$0.id] ?? "").contains(query) }
     }
+
+    /// Keep provider and bundled search results in their original positions
+    /// when the selected team's copy is added to the draft.
+    static func pickerResults(popular: [TeamRef], selected: [TeamRef], online: [TeamRef], term: String) -> [TeamRef] {
+        guard !term.isEmpty else { return unique(popular + selected) }
+        return unique(matching(popular, query: term) + online + matching(selected, query: term))
+    }
 }
 
 @MainActor @Observable

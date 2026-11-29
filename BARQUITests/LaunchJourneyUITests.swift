@@ -26,6 +26,14 @@ final class LaunchJourneyUITests: XCTestCase {
         XCTAssertTrue(club.waitForExistence(timeout: 30))
         capture("01-first-launch-clubs", app: app)
         club.tap()
+        XCTAssertEqual(club.value as? String, "on")
+        XCTAssertEqual(app.buttons.matching(identifier: "ob-club-40").count, 1)
+        // A forced close immediately after selecting must retain the star.
+        app.terminate()
+        app.launchArguments = offline
+        app.launch()
+        XCTAssertTrue(club.waitForExistence(timeout: 20))
+        XCTAssertEqual(club.value as? String, "on")
         element("ob-next").tap()
         XCTAssertTrue(element("ob-skip").waitForExistence(timeout: 10))
         app.terminate()
@@ -45,6 +53,10 @@ final class LaunchJourneyUITests: XCTestCase {
         app.launch()
         XCTAssertTrue(element("home-notifications").waitForExistence(timeout: 15))
         XCTAssertFalse(element("ob-title").exists)
+        app.tabBars.buttons["المفضلة"].tap()
+        XCTAssertTrue(element("fav-mute-40").waitForExistence(timeout: 10))
+        XCTAssertEqual(app.buttons.matching(identifier: "fav-mute-40").count, 1)
+        app.tabBars.buttons["الرئيسية"].tap()
         capture("03-quick-launch-home", app: app)
     }
 }

@@ -29,6 +29,34 @@ final class P0PersistenceTests: XCTestCase {
         let store = AppStore(defaults: defaults, syncEnabled: false)
         XCTAssertEqual(store.homeSections, order); XCTAssertEqual(store.savedMatches, [40, 50])
     }
+    func testRestoredFavoriteClubsAreUniqueByIDAndCanBeRemoved() throws {
+        let original = TeamRef(id: 40, name: "Liverpool", logo: "original")
+        let duplicate = TeamRef(id: 40, name: "Liverpool", logo: "refreshed")
+        let distinctClub = TeamRef(id: 100, name: "Liverpool", logo: nil)
+        defaults.set(try JSONEncoder().encode([original, duplicate, distinctClub]), forKey: "favTeams")
+
+        let store = AppStore(defaults: defaults, syncEnabled: false)
+        XCTAssertEqual(store.favTeams, [original, distinctClub])
+        store.toggleFav(original)
+        XCTAssertEqual(AppStore(defaults: defaults, syncEnabled: false).favTeams, [distinctClub])
+    }
+    func testStarringAnOnlineResultKeepsTheSameTeamAtItsOriginalPosition() {
+        let local = TeamRef(id: 40, name: "Liverpool")
+        let firstOnline = TeamRef(id: 1001, name: "Liverpool City")
+        let chosen = TeamRef(id: 1002, name: "Liverpool United")
+        let online = [local, firstOnline, chosen]
+        let before = ClubDirectory.pickerResults(popular: [local], selected: [], online: online, term: "Liverpool")
+        let after = ClubDirectory.pickerResults(popular: [local], selected: [chosen], online: online, term: "Liverpool")
+        XCTAssertEqual(before, [local, firstOnline, chosen])
+        XCTAssertEqual(after, before)
+    }
+    func testDraftRestoresStepAndRemovesDuplicateSelection() {
+        Onboarding.saveDraft(.init(step: 1, clubs: [.init(id: 529, name: "Barcelona"),
+                                                   .init(id: 529, name: "Barcelona")]), defaults)
+        let draft = Onboarding.loadDraft(defaults)
+        XCTAssertEqual(draft.step, 1)
+        XCTAssertEqual(draft.clubs.map(\.id), [529])
+    }
     func testCorruptedFavoriteDataRecoversBackup() {
         let store = AppStore(defaults: defaults, syncEnabled: false)
         store.favTeams = [.init(id: 40, name: "Liverpool", logo: nil)]

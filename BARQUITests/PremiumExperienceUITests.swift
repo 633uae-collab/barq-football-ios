@@ -69,6 +69,27 @@ final class PremiumExperienceUITests: XCTestCase {
         XCTAssertNotEqual(firstTab, secondTab, "The compact analyst emblem must keep rotating in the native tab bar")
         XCTAssertEqual(app.tabBars.buttons.count, 5, "The emblem must not change the approved tab-bar layout")
     }
+    func testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs() {
+        continueAfterFailure = false
+        let app = XCUIApplication.fotiq()
+        app.launchArguments = ["-lang", "en", "-apiOverride", "https://127.0.0.1:9"]
+        app.launch()
+        defer { app.terminate() }
+
+        let bar = app.tabBars.firstMatch
+        let analyst = bar.buttons["Analyst"]
+        XCTAssertTrue(analyst.waitForExistence(timeout: 30))
+        analyst.tap()
+        XCTAssertTrue(app.buttons["analyst-new-chat"].waitForExistence(timeout: 10))
+        bar.buttons["Favorites"].tap()
+        sleep(1)
+        let first = analyst.screenshot().pngRepresentation
+        sleep(2)
+        let second = analyst.screenshot().pngRepresentation
+        XCTAssertNotEqual(first, second, "The same emblem must rotate on the English native tab bar, even outside the analyst page")
+        XCTAssertEqual(bar.buttons.count, 5)
+    }
+
     func testBackgroundResumeDoesNotRestartLaunchOrOnboarding() throws {
         continueAfterFailure = false
         let app = XCUIApplication.fotiq()

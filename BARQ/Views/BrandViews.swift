@@ -49,16 +49,20 @@ struct AnalystEmblem: View {
     /// only while its scroll position is visible. Both placements still pause in
     /// the background and for Reduce Motion.
     var alwaysAnimate = false
+    var tabSceneIsActive: Bool? = nil
+    var tabReduceMotion: Bool? = nil
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
     @State private var start = Date()
     var body: some View {
+        let active = tabSceneIsActive ?? (phase == .active)
+        let reduced = tabReduceMotion ?? reduceMotion
         TimelineView(.animation(
             minimumInterval: size <= 32 ? 1.0 / 24 : 1.0 / 30,
-            paused: !(alwaysAnimate || visible) || phase != .active || reduceMotion
+            paused: !(alwaysAnimate || visible) || !active || reduced
         )) { context in
-            let angle = reduceMotion ? 0 : context.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 14) / 14 * 360
+            let angle = reduced ? 0 : context.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 14) / 14 * 360
             ZStack {
                 Circle().fill(RadialGradient(colors: [.cyan.opacity(0.6), .purple.opacity(0.3), .clear], center: .center, startRadius: 4, endRadius: 90)).frame(width: 170, height: 170).blur(radius: 8)
                 Image(systemName: "circle.hexagongrid").resizable().scaledToFit().frame(width: 140).foregroundStyle(.cyan.opacity(0.35)).rotationEffect(.degrees(angle))
@@ -79,6 +83,9 @@ struct AnalystEmblem: View {
 /// Glass material, dimensions, ordering, text, hit testing and accessibility fully
 /// system-owned; it hides only the analyst button's placeholder UIImageView.
 struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func makeCoordinator() -> Coordinator { Coordinator() }
 
     func makeUIView(context: Context) -> ProbeView {
@@ -92,6 +99,7 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
     }
 
     func updateUIView(_ uiView: ProbeView, context: Context) {
+        context.coordinator.updateMotion(active: scenePhase == .active, reduced: reduceMotion)
         context.coordinator.scheduleInstall(from: uiView)
     }
 
@@ -110,17 +118,34 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
     @MainActor final class Coordinator {
         private weak var analystButton: UIControl?
         private weak var placeholderImage: UIImageView?
-        private weak var parentController: UIViewController?
         private var host: UIHostingController<AnyView>?
         private var installTask: Task<Void, Never>?
+        private var active = false
+        private var reduced = false
+
+        private func emblem() -> AnyView {
+            AnyView(AnalystEmblem(size: 30, alwaysAnimate: true, tabSceneIsActive: active, tabReduceMotion: reduced)
+                .accessibilityHidden(true))
+        }
+
+        func updateMotion(active: Bool, reduced: Bool) {
+            guard self.active != active || self.reduced != reduced else { return }
+            self.active = active
+            self.reduced = reduced
+            host?.rootView = emblem()
+        }
 
         func scheduleInstall(from probe: UIView) {
-            guard host == nil else { return }
-            installTask?.cancel()
+            guard let window = probe.window else { removeInstalledEmblem(); return }
+            if let button = analystButton, let image = placeholderImage,
+               button.window === window, image.isDescendant(of: button), host?.view.superview === button { return }
+            if host != nil { removeInstalledEmblem() }
+            guard installTask == nil else { return }
             installTask = Task { @MainActor [weak self, weak probe] in
                 // Do not construct a second hosting hierarchy or start its TimelineView
                 // while the launch compositor is fading. The system tab bar itself is
                 // already laid out; install its animated emblem after launch completes.
+                defer { if !Task.isCancelled { self?.installTask = nil } }
                 await LaunchGate.wait()
                 guard !Task.isCancelled else { return }
                 // The system creates UITabBar after the TabView hierarchy appears.
@@ -136,8 +161,10 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         private func install(in root: UIView) -> Bool {
             guard let tabBar = root.firstDescendant(of: UITabBar.self) else { return false }
             let buttons = tabBar.allDescendants(of: UIControl.self)
-            guard let button = buttons.first(where: {
-                ($0.accessibilityLabel == "المحلل") || ($0.accessibilityIdentifier == "المحلل")
+            let identifiers: Set<String> = ["المحلل", "Analyst", L.s("المحلل")]
+            guard let button = buttons.first(where: { control in
+                [control.accessibilityLabel, control.accessibilityIdentifier].compactMap { $0 }
+                    .contains(where: identifiers.contains)
             }) else { return false }
             guard let imageView = button.allDescendants(of: UIImageView.self).first(where: { !$0.isHidden }) else {
                 return false
@@ -146,9 +173,7 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
             imageView.isHidden = true
             // The visible ring occupies 140/170 of the artwork. At 30 points its
             // visible diameter is ~25 points, matching the native soccerball.
-            let emblem = AnalystEmblem(size: 30, alwaysAnimate: true)
-                .accessibilityHidden(true)
-            let controller = UIHostingController(rootView: AnyView(emblem))
+            let controller = UIHostingController(rootView: emblem())
             controller.view.backgroundColor = .clear
             controller.view.isUserInteractionEnabled = false
             controller.view.translatesAutoresizingMaskIntoConstraints = false
@@ -165,20 +190,20 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
 
             analystButton = button
             placeholderImage = imageView
-            parentController = parent
             host = controller
             return true
         }
 
         func removeInstalledEmblem() {
             installTask?.cancel()
+            installTask = nil
             host?.willMove(toParent: nil)
             host?.view.removeFromSuperview()
             host?.removeFromParent()
             placeholderImage?.isHidden = false
             host = nil
             analystButton = nil
-            parentController = nil
+            placeholderImage = nil
         }
     }
 }

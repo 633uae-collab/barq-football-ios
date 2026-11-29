@@ -249,13 +249,15 @@ struct FavoritesView: View {
             for t in store.favTeams.prefix(6) {
                 if let r: TeamResponse = try? await API.shared.get("/api/team/\(t.id)", maxAge: 1800) { out += (r.next ?? []).prefix(2) }
             }
-            upcoming = Array(Set(out)).sorted { $0.ts < $1.ts }
+            guard !Task.isCancelled else { return }
+            upcoming = HomeFeed.dedupe(out).sorted { $0.ts != $1.ts ? $0.ts < $1.ts : $0.id < $1.id }
         }
         .task(id: store.savedMatches) {
             var out: [Fixture] = []
             for id in store.savedMatches.suffix(15) {
                 if let d: MatchDetail = try? await API.shared.get("/api/match/\(id)", maxAge: 60) { out.append(d.match) }
             }
+            guard !Task.isCancelled else { return }
             saved = out.sorted { $0.ts > $1.ts }
         }
     }

@@ -41,7 +41,7 @@ final class AppStore {
             if let backup = d.data(forKey: k + ".backup"), let v = try? JSONDecoder().decode(T.self, from: backup) { return v }
             return def
         }
-        favTeams = load("favTeams", [])
+        favTeams = ClubDirectory.unique(load("favTeams", [TeamRef]()))
         favLeagues = load("favLeagues", [301, 307, 39, 140, 2])
         savedMatches = load("savedMatches", [])
         // v8 Home layout (favorites hero / FOTIQ STARS / upcoming): migrate once from the old section list.
@@ -66,7 +66,7 @@ final class AppStore {
 
     func isFav(team id: Int) -> Bool { favTeams.contains { $0.id == id } }
     func toggleFav(_ t: TeamRef) {
-        if let i = favTeams.firstIndex(where: { $0.id == t.id }) { favTeams.remove(at: i) }
+        if isFav(team: t.id) { favTeams.removeAll { $0.id == t.id } }
         else { favTeams.append(TeamRef(id: t.id, name: t.name, logo: t.logo)); Haptics.favoriteAdded() }
     }
     func toggleLeague(_ id: Int) {
