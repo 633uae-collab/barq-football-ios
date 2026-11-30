@@ -47,7 +47,7 @@ jobs:
   internal:
     needs: verify
     if: github.repository == '633uae-collab/barq-football-ios' && github.event.repository.private == false && github.ref == 'refs/heads/codex/fotiq-match-footprint'
-    runs-on: macos-26
+    runs-on: macos-26-intel
     timeout-minutes: 115
     steps:
       - uses: actions/checkout@v4
