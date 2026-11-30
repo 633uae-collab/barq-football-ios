@@ -10,15 +10,15 @@ permissions:
 jobs:
   simulator:
     if: github.event.repository.private == false
-    runs-on: macos-26
-    timeout-minutes: 36
+    runs-on: macos-26-intel
+    timeout-minutes: 65
     steps:
       - uses: actions/checkout@v4
-      - name: Select the verified Apple Silicon simulator and build tools
-        timeout-minutes: 10
+      - name: Prepare the iPhone 17 Pro simulator and Xcode 26.6
+        timeout-minutes: 20
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
+          test "$(uname -m)" = x86_64
           sudo xcode-select -s /Applications/Xcode_26.6.app
           mkdir -p qa
           git rev-parse HEAD > qa/head.txt
