@@ -16,7 +16,7 @@ struct AnalystChatView: View {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     if archive.current.turns.isEmpty {
                         VStack(spacing: 16) {
-                            BrandMark(height: 48).accessibilityIdentifier("analyst-welcome-logo")
+                            AnalystEmblem(size: 88).accessibilityIdentifier("analyst-welcome-logo")
                             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                                 Text(welcome?.displayText(at: timeline.date, english: en) ?? AnalystWelcome.fallback(english: en))
                                     .font(.title3.weight(.medium)).multilineTextAlignment(.center).accessibilityIdentifier("analyst-welcome")
@@ -76,6 +76,16 @@ struct AnalystChatView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) { composer }
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                if archive.current.turns.isEmpty {
+                    BrandHeading(symbol: "sparkles", title: "AI")
+                } else {
+                    HStack(spacing: 6) {
+                        AnalystEmblem(size: 28, alwaysAnimate: true)
+                        Text("FOTIQ AI").font(.headline)
+                    }
+                }
+            }
             ToolbarItem(placement: .topBarLeading) {
                 Button(en ? "Conversations" : "المحادثات", systemImage: "clock.arrow.circlepath") { showingHistory = true }
                     .accessibilityIdentifier("analyst-history").disabled(sending)

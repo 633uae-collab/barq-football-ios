@@ -97,7 +97,7 @@ enum Onboarding {
         for k in [doneKey, "onboardingCinematicSeen", draftKey, "favTeams", "favLeagues", "favTeams.backup", "favLeagues.backup", PreferencesOutbox.key] { d.removeObject(forKey: k) }
     }
     /// Clubs are merged into favorites (keeps any existing ones, no duplicates).
-    /// Leagues + cups replace the default league list only when the user picked at least one; skipping keeps defaults.
+    /// Leagues + cups replace the default league list when the user makes a selection; skipping preserves existing favorites.
     static func apply(clubs: [TeamRef], leagues: [Int], cups: [Int], to store: AppStore) {
         var teams = ClubDirectory.unique(store.favTeams)
         for c in clubs where !teams.contains(where: { $0.id == c.id }) { teams.append(TeamRef(id: c.id, name: c.name, logo: c.logo)) }
@@ -411,7 +411,7 @@ struct ClubPickStep: View {
                 GlassEffectContainer(spacing: 12) {
                     LazyVGrid(columns: cols, spacing: 12) {
                         ForEach(shown) { t in
-                            PickTile(id: "ob-club-\(t.id)", name: t.name, logo: t.logo, on: selected.contains { $0.id == t.id }, showsCrestBackdrop: false) {
+                            PickTile(id: "ob-club-\(t.id)", name: t.name, logo: t.logo, on: selected.contains { $0.id == t.id }) {
                                 searchFocused = false
                                 if selected.contains(where: { $0.id == t.id }) { selected.removeAll { $0.id == t.id } } else { selected.append(t) }
                             }
@@ -487,7 +487,7 @@ struct CompetitionPickStep: View {
                 LazyVGrid(columns: cols, spacing: 12) {
                     ForEach(shown) { l in
                         let ar = (UserDefaults.standard.string(forKey: "lang") ?? "ar") != "en"
-                        PickTile(id: "ob-comp-\(l.id)", name: ar ? l.displayName : l.name, logo: l.logo, on: selected.contains(l.id), showsCrestBackdrop: kind != "League") {
+                        PickTile(id: "ob-comp-\(l.id)", name: ar ? l.displayName : l.name, logo: l.logo, on: selected.contains(l.id)) {
                             if selected.contains(l.id) { selected.remove(l.id) } else { selected.insert(l.id) }
                         }
                     }
@@ -524,24 +524,18 @@ struct CompetitionPickStep: View {
 
 struct PickTile: View, Equatable {
     static func == (a: PickTile, b: PickTile) -> Bool {
-        a.id == b.id && a.on == b.on && a.name == b.name && a.logo == b.logo && a.showsCrestBackdrop == b.showsCrestBackdrop
+        a.id == b.id && a.on == b.on && a.name == b.name && a.logo == b.logo
     }
     let id: String
     let name: String
     let logo: String?
     let on: Bool
-    var showsCrestBackdrop = true
     var toggle: () -> Void
     var body: some View {
         Button { if !on { Haptics.favoriteAdded() }; toggle() } label: {
             VStack(spacing: 8) {
-                RemoteImage(url: logo, size: 44, fallbackName: showsCrestBackdrop ? name : nil)
+                RemoteImage(url: logo, size: 44)
                     .frame(width: 52, height: 52)
-                    .background {
-                        if showsCrestBackdrop {
-                            Circle().fill(Color(red: 0.54, green: 0.58, blue: 0.63))
-                        }
-                    }
                 Text(name).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center).frame(height: 34)
                 Image(systemName: on ? "star.fill" : "star").font(.title3)
                     .foregroundStyle(on ? Color("BrandGreen") : .secondary)
@@ -584,8 +578,7 @@ struct LaunchFlow<Content: View>: View {
         if onboarded {
             LaunchHomePreparation.snapshot = await LaunchHomeCache.shared.restore(scope: LaunchHomePreparation.scope)
             if let snapshot = LaunchHomePreparation.snapshot {
-                let favorites = HomeFeed.Favorites(matches: Set(store.savedMatches),
-                    teams: Set(store.favTeams.map(\.id)), leagues: Set(store.favLeagues))
+                let favorites = store.matchFavorites
                 let addresses = snapshot.visibleImageAddresses(favorites: favorites, now: Date())
                 LaunchHomePreparation.images = await LaunchHomeCache.shared.prepareCachedImages(addresses)
             }

@@ -8,11 +8,10 @@ enum HomeFeed {
     static let heroWindow: TimeInterval = 3600
 
     struct Favorites: Equatable {
-        var matches: Set<Int> = []
         var teams: Set<Int> = []
         var leagues: Set<Int> = []
-        func contains(_ f: Fixture) -> Bool {
-            matches.contains(f.id) || teams.contains(f.home.id) || teams.contains(f.away.id) || leagues.contains(f.league.id)
+        func followsClub(in f: Fixture) -> Bool {
+            teams.contains(f.home.id) || teams.contains(f.away.id)
         }
     }
 
@@ -28,7 +27,7 @@ enum HomeFeed {
 
     /// Stable order: live first, then soonest kickoff, then fixture id.
     static func hero(_ all: [Fixture], favorites: Favorites, now: Date) -> [Fixture] {
-        dedupe(all).filter { favorites.contains($0) && heroEligible($0, now: now) }.sorted { a, b in
+        dedupe(all).filter { favorites.followsClub(in: $0) && heroEligible($0, now: now) }.sorted { a, b in
             if a.isLive != b.isLive { return a.isLive }
             if a.ts != b.ts { return a.ts < b.ts }
             return a.id < b.id
@@ -36,8 +35,8 @@ enum HomeFeed {
     }
 
     /// Upcoming only (not started, kickoff in the future), soonest first, no duplicates.
-    static func upcoming(_ all: [Fixture], now: Date, limit: Int = 20) -> [Fixture] {
-        Array(dedupe(all).filter { notStarted.contains($0.status.short) && $0.kickoff > now }
+    static func upcoming(_ all: [Fixture], leagues: Set<Int>, now: Date, limit: Int = 20) -> [Fixture] {
+        Array(dedupe(all).filter { leagues.contains($0.league.id) && notStarted.contains($0.status.short) && $0.kickoff > now }
             .sorted { $0.ts != $1.ts ? $0.ts < $1.ts : $0.id < $1.id }.prefix(limit))
     }
 

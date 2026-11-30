@@ -2470,6 +2470,36 @@
           }
         }
       }
+    },
+    "اختيار الأندية": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose clubs"
+          }
+        }
+      }
+    },
+    "دورياتي وبطولاتي فقط": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My leagues and cups only"
+          }
+        }
+      }
+    },
+    "أنديتي المفضلة فقط": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My starred clubs only"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

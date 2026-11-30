@@ -9,12 +9,12 @@ final class HomeFeedTests: XCTestCase {
                 venue: nil, referee: nil, league: .init(id: league, name: "L\(league)"),
                 home: .init(id: home + id, name: "H\(id)"), away: .init(id: away + id, name: "A\(id)"), goals: .init(home: 1, away: 0), imp: nil)
     }
-    func favs(_ ids: Int...) -> HomeFeed.Favorites { .init(matches: Set(ids)) }
+    func favs(_ ids: Int...) -> HomeFeed.Favorites { .init(teams: Set(ids.map { 100 + $0 })) }
 
     // (1) favorite more than 1 h away is not in the top card
     func test01_FavoriteMoreThanHourAwayNotInHero() {
         XCTAssertTrue(HomeFeed.hero([fx(1, inMin: 61)], favorites: favs(1), now: now).isEmpty)
-        XCTAssertEqual(HomeFeed.upcoming([fx(1, inMin: 61)], now: now).map(\.id), [1])
+        XCTAssertEqual(HomeFeed.upcoming([fx(1, inMin: 61)], leagues: [39], now: now).map(\.id), [1])
     }
     // (2) at 60 min it appears, with a countdown
     func test02_AtSixtyMinutesAppearsWithCountdown() {
@@ -63,12 +63,13 @@ final class HomeFeedTests: XCTestCase {
     func test07_EmptyWhenNothingEligible() {
         XCTAssertTrue(HomeFeed.hero([fx(1, inMin: 300), fx(2, inMin: -200, status: "FT")], favorites: favs(1, 2), now: now).isEmpty)
     }
-    // (8) adding a favorite (team / competition / match) makes an eligible match appear; prefs persist in UserDefaults
+    // (8) either starred club qualifies; starring only the competition does not
     func test08_AddingFavoriteAppearsAndPersists() {
         let f = fx(7, inMin: 30, league: 999)
         XCTAssertTrue(HomeFeed.hero([f], favorites: .init(), now: now).isEmpty)
         XCTAssertEqual(HomeFeed.hero([f], favorites: .init(teams: [f.home.id]), now: now).count, 1)
-        XCTAssertEqual(HomeFeed.hero([f], favorites: .init(leagues: [999]), now: now).count, 1)
+        XCTAssertEqual(HomeFeed.hero([f], favorites: .init(teams: [f.away.id]), now: now).count, 1)
+        XCTAssertTrue(HomeFeed.hero([f], favorites: .init(leagues: [999]), now: now).isEmpty)
         let store = AppStore()
         let had = store.savedMatches.contains(424242)
         if !had { store.toggleSaved(424242) }
@@ -102,7 +103,13 @@ final class HomeFeedTests: XCTestCase {
     // (10) upcoming sorted soonest first, no duplicates, started matches excluded
     func test10_UpcomingSortedNoDuplicates() {
         let list = [fx(3, inMin: 300), fx(1, inMin: 20), fx(1, inMin: 20), fx(2, inMin: -10, status: "1H"), fx(4, inMin: 90), fx(5, inMin: -5)]
-        XCTAssertEqual(HomeFeed.upcoming(list, now: now).map(\.id), [1, 4, 3])
+        XCTAssertEqual(HomeFeed.upcoming(list, leagues: [39], now: now).map(\.id), [1, 4, 3])
+    }
+    func testUpcomingRestrictsCompetitionsBeforeLimiting() {
+        let list = [fx(1, inMin: 5, league: 39), fx(2, inMin: 10, league: 2), fx(3, inMin: 15, league: 140)]
+        XCTAssertTrue(HomeFeed.upcoming(list, leagues: [], now: now).isEmpty)
+        XCTAssertEqual(HomeFeed.upcoming(list, leagues: [2, 140], now: now, limit: 1).map(\.id), [2])
+        XCTAssertEqual(HomeFeed.upcoming(list, leagues: [2, 140], now: now).map(\.id), [2, 3])
     }
     func testDefaultSectionsOrder() { XCTAssertEqual(AppStore.defaultSections, ["carousel", "stars", "upcoming"]) }
 }

@@ -52,10 +52,10 @@ final class OnboardingTests: XCTestCase {
         XCTAssertEqual(Onboarding.orderedEdit(previous: [39], leagues: [39, 140], cups: [2]), [39, 2, 140])
         XCTAssertEqual(Onboarding.orderedEdit(previous: [39, 2], leagues: [], cups: []), [])
     }
-    func testSkippingCompetitionsKeepsDefaultLeagues() {
-        let s = AppStore(); let before = s.favLeagues
+    func testSkippingCompetitionsLeavesNewUserWithoutFavorites() {
+        let s = AppStore()
         Onboarding.apply(clubs: [TeamRef(id: 50, name: "Manchester City", logo: nil)], leagues: [], cups: [], to: s)
-        XCTAssertEqual(s.favLeagues, before); XCTAssertFalse(before.isEmpty)
+        XCTAssertTrue(s.favLeagues.isEmpty)
         XCTAssertEqual(AppStore().favTeams.map(\.id), [50])
     }
 }

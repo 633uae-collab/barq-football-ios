@@ -110,7 +110,8 @@ struct HomeView: View {
         case "upcoming":
             if loaded {
                 SectionHeader(title: "المباريات القادمة", symbol: "calendar")
-                let list = HomeFeed.upcoming(today + tomorrow, now: now)
+                FavoriteCompetitionsLink()
+                let list = HomeFeed.upcoming(today + tomorrow, leagues: favorites.leagues, now: now)
                 if list.isEmpty { EmptyState(symbol: "calendar", title: "لا توجد مباريات قادمة") }
                 ForEach(list) { UpcomingRow(f: $0) }
                 NavigationLink(value: Route.leagues) {
@@ -118,7 +119,7 @@ struct HomeView: View {
                 }.buttonStyle(.glass)
             }
         case "ticker":
-            let live = today.filter(\.isLive)
+            let live = today.filter { $0.isLive && favorites.followsClub(in: $0) }
             if !live.isEmpty { LiveTicker(matches: live) }
         case "ai":
             if let i = latestAI {
@@ -146,7 +147,7 @@ struct HomeView: View {
     }
 
     var favorites: HomeFeed.Favorites {
-        .init(matches: Set(store.savedMatches), teams: Set(store.favTeams.map(\.id)), leagues: Set(store.favLeagues))
+        store.matchFavorites
     }
     var heroMatches: [Fixture] { HomeFeed.hero(today + tomorrow, favorites: favorites, now: now) }
 
@@ -294,7 +295,10 @@ struct LiveTicker: View {
                                     RemoteImage(url: f.home.logo, size: 26)
                                     FixtureScore(f: f).font(.headline).monospacedDigit()
                                     RemoteImage(url: f.away.logo, size: 26)
-                                    LivePill(minute: f.status.elapsed, extra: f.status.extra, status: f.status.short)
+                                    VStack {
+                                        LivePill(minute: f.status.elapsed, extra: f.status.extra, status: f.status.short)
+                                        KickoffLabel(date: f.kickoff)
+                                    }
                                 }
                                 .padding(.horizontal, 14).padding(.vertical, 10)
                                 .frame(minHeight: 48)

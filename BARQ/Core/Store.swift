@@ -42,7 +42,7 @@ final class AppStore {
             return def
         }
         favTeams = ClubDirectory.unique(load("favTeams", [TeamRef]()))
-        favLeagues = load("favLeagues", [301, 307, 39, 140, 2])
+        favLeagues = load("favLeagues", [])
         savedMatches = load("savedMatches", [])
         // v8 Home layout (favorites hero / FOTIQ STARS / upcoming): migrate once from the old section list.
         if d.bool(forKey: "homeLayoutV8") { homeSections = load("homeSections", Self.defaultSections) }
@@ -63,6 +63,10 @@ final class AppStore {
 
     var accent: Color { Self.accents.first { $0.0 == accentKey }?.1 ?? Color("BrandGreen") }
     var colorScheme: ColorScheme? { theme == .system ? nil : (theme == .dark ? .dark : .light) }
+
+    var matchFavorites: HomeFeed.Favorites {
+        .init(teams: Set(favTeams.map(\.id)), leagues: Set(favLeagues))
+    }
 
     func isFav(team id: Int) -> Bool { favTeams.contains { $0.id == id } }
     func toggleFav(_ t: TeamRef) {

@@ -79,7 +79,7 @@ struct HeroEmpty: View {
             Image(systemName: "star.circle").font(.system(size: 34)).foregroundStyle(Color.accentColor)
             Text("لا توجد مباريات مباشرة حالياً").font(.headline).multilineTextAlignment(.center)
             Button(action: onAdd) {
-                Label("إضافة مباريات", systemImage: "plus").font(.subheadline.bold())
+                Label("اختيار الأندية", systemImage: "star").font(.subheadline.bold())
                     .padding(.horizontal, 6)
             }
             .buttonStyle(.glassProminent).tint(Color.accentColor)
@@ -151,6 +151,7 @@ struct FavoriteHeroCard: View {
                 FixtureScore(f: f).font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
                     .accessibilityIdentifier("hero-score")
                 LivePill(minute: f.status.elapsed, extra: f.status.extra, status: f.status.short)
+                KickoffLabel(date: f.kickoff)
             }
         } else {
             VStack(spacing: 4) {
@@ -158,7 +159,7 @@ struct FavoriteHeroCard: View {
                 // kept the app from ever going idle for XCUITest when a favourite kicked off within the hero window (same issue as LivePill).
                 LaunchPreparedCountdown(kickoff: f.kickoff)
                 Text("على البداية").font(.caption2).foregroundStyle(.secondary)
-                Label(HomeFeed.uaeTime(f.kickoff), systemImage: "clock").font(.caption.bold())
+                KickoffLabel(date: f.kickoff)
                 Text("بتوقيت الإمارات").font(.caption2).foregroundStyle(.secondary)
             }
         }
@@ -323,7 +324,7 @@ struct AddFavoritesSheet: View {
     let fixtures: [Fixture]
     @Environment(AppStore.self) private var store
     @Environment(\.dismiss) private var dismiss
-    @State private var tab = 0
+    @State private var tab = 1
     @State private var q = ""
     var body: some View {
         NavigationStack {
@@ -370,8 +371,9 @@ struct AddFavoritesSheet: View {
         HomeFeed.dedupe(fixtures).filter { !$0.isDone && match("\($0.home.name) \($0.away.name) \($0.league.name)") }.sorted { $0.ts != $1.ts ? $0.ts < $1.ts : $0.id < $1.id }
     }
     var teams: [TeamRef] {
-        var seen = Set<Int>()
-        return fixtures.flatMap { [$0.home, $0.away] }.filter { seen.insert($0.id).inserted && match($0.name) }.sorted { $0.name < $1.name }
+        let directory = ClubDirectory.snapshot.clubs.values.flatMap { $0 }
+        let playing = fixtures.flatMap { [$0.home, $0.away] }
+        return ClubDirectory.unique(store.favTeams + playing + directory).filter { match($0.name) }.sorted { $0.name < $1.name }
     }
     var leagues: [LeagueRef] {
         var seen = Set<Int>()

@@ -20,6 +20,12 @@ struct MatchesView: View {
                 Picker("الحالة", selection: $filter) {
                     ForEach(MatchFilter.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
                 }.pickerStyle(.segmented)
+                if filter == .upcoming { FavoriteCompetitionsLink() }
+                if filter == .live {
+                    Label("أنديتي المفضلة فقط", systemImage: "star.fill")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
                 LoadState(value: data, error: error, retry: load) { d in
                     let groups = grouped(d)
                     if groups.isEmpty { EmptyState(symbol: "soccerball", title: "لا توجد مباريات") }
@@ -29,7 +35,7 @@ struct MatchesView: View {
                             NavigationLink(value: Route.league(lg.id)) {
                                 HStack { RemoteImage(url: lg.logo, fallback: "trophy", size: 22); Text(lg.name).font(.subheadline.bold()); Spacer(); Image(systemName: "chevron.left").font(.caption) }
                             }.buttonStyle(.plain).padding(.top, 6)
-                            ForEach(list) { MatchRow(f: $0) }
+                            ForEach(list) { MatchRow(f: $0, showKickoff: filter == .live) }
                         }
                     }
                 }
@@ -57,8 +63,13 @@ struct MatchesView: View {
 
     /// Leagues ordered by their best match importance; matches inside by importance.
     func grouped(_ d: FixturesResponse) -> [(LeagueRef, [Fixture])] {
-        let list = d.fixtures.filter {
-            switch filter { case .all: true; case .live: $0.isLive; case .upcoming: $0.isUpcoming; case .finished: $0.isDone }
+        let favorites = store.matchFavorites
+        let list: [Fixture]
+        switch filter {
+        case .all: list = d.fixtures
+        case .live: list = d.fixtures.filter { $0.isLive && favorites.followsClub(in: $0) }
+        case .upcoming: list = HomeFeed.upcoming(d.fixtures, leagues: favorites.leagues, now: Date(), limit: d.fixtures.count)
+        case .finished: list = d.fixtures.filter(\.isDone)
         }
         let byLeague = Dictionary(grouping: list, by: { $0.league.id })
         return byLeague.values.map { fs in (fs[0].league, MatchSort.byImportance(fs)) }
@@ -112,13 +123,17 @@ struct DayStrip: View {
                             ForEach(-7...14, id: \.self) { o in
                                 let d = Date().addingTimeInterval(Double(o) * 86400)
                                 Button { withAnimation(.snappy) { offset = o } } label: {
-                                    VStack(spacing: 2) {
-                                        Text(o == 0 ? "اليوم" : (o == 1 ? "بكرة" : (o == -1 ? "أمس" : LocalizedStringKey(Fmt.dateLabel(d))))).font(.caption.bold())
-                                        Circle().fill(highlight.contains(o) ? Color.accentColor : .clear).frame(width: 5, height: 5)
-                                    }
-                                    .padding(.horizontal, 10).padding(.vertical, 7)
-                                    .foregroundStyle(o == offset ? Color.white : Color.primary)
-                                    .glassEffect(o == offset ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .capsule)
+                                    Text(o == 0 ? "اليوم" : (o == 1 ? "بكرة" : (o == -1 ? "أمس" : LocalizedStringKey(Fmt.dateLabel(d)))))
+                                        .font(.caption.bold())
+                                        .padding(.horizontal, 10).padding(.vertical, 10)
+                                        .overlay(alignment: .bottom) {
+                                            if highlight.contains(o) {
+                                                Circle().fill(o == offset ? Color.white : Color.accentColor).frame(width: 5, height: 5)
+                                                    .padding(.bottom, 2).accessibilityHidden(true)
+                                            }
+                                        }
+                                        .foregroundStyle(o == offset ? Color.white : Color.primary)
+                                        .glassEffect(o == offset ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .capsule)
                                 }
                                 .buttonStyle(.plain).id(o)
                             }
