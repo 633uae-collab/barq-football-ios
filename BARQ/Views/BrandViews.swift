@@ -63,23 +63,40 @@ struct AnalystEmblem: View {
             paused: !(alwaysAnimate || visible) || !active || reduced
         )) { context in
             let angle = reduced ? 0 : context.date.timeIntervalSince(start).truncatingRemainder(dividingBy: 14) / 14 * 360
-            ZStack {
-                Circle().fill(RadialGradient(colors: [.cyan.opacity(0.6), .purple.opacity(0.3), .clear], center: .center, startRadius: 4, endRadius: 90)).frame(width: 170, height: 170).blur(radius: 8)
-                Circle().trim(from: 0.04, to: 0.90)
-                    .stroke(AngularGradient(colors: [.cyan, .purple, .cyan], center: .center),
-                            style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                    .frame(width: 140, height: 140)
-                    .rotationEffect(.degrees(angle))
-                Image(systemName: "circle.hexagongrid").resizable().scaledToFit().frame(width: 140).foregroundStyle(.cyan.opacity(0.35)).rotationEffect(.degrees(angle))
-                Image(systemName: "soccerball").resizable().scaledToFit().frame(width: 74).foregroundStyle(.white).shadow(color: .cyan, radius: 18)
-                    .rotation3DEffect(.degrees(angle), axis: (x: 0.3, y: 1, z: 0))
-            }.frame(width: 170, height: 170).scaleEffect(size / 170)
+            AnalystEmblemFace(size: size, angle: angle)
         }
         .frame(width: size, height: size)
         .onScrollVisibilityChange(threshold: 0.1) { visible = $0 }
         .onDisappear { visible = false }
         .accessibilityLabel("التحليل المباشر")
     }
+}
+
+private struct AnalystEmblemFace: View {
+    let size: CGFloat
+    let angle: Double
+    var body: some View {
+        ZStack {
+            Circle().fill(RadialGradient(colors: [.cyan.opacity(0.6), .purple.opacity(0.3), .clear], center: .center, startRadius: 4, endRadius: 90)).frame(width: 170, height: 170).blur(radius: 8)
+            Circle().trim(from: 0.04, to: 0.90)
+                .stroke(AngularGradient(colors: [.cyan, .purple, .cyan], center: .center),
+                        style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                .frame(width: 140, height: 140)
+                .rotationEffect(.degrees(angle))
+            Image(systemName: "circle.hexagongrid").resizable().scaledToFit().frame(width: 140).foregroundStyle(.cyan.opacity(0.35)).rotationEffect(.degrees(angle))
+            Image(systemName: "soccerball").resizable().scaledToFit().frame(width: 74).foregroundStyle(.white).shadow(color: .cyan, radius: 18)
+                .rotation3DEffect(.degrees(angle), axis: (x: 0.3, y: 1, z: 0))
+        }.frame(width: 170, height: 170).scaleEffect(size / 170)
+            .frame(width: size, height: size)
+    }
+}
+
+@MainActor enum AnalystTabArtwork {
+    static let image: UIImage = {
+        let renderer = ImageRenderer(content: AnalystEmblemFace(size: 30, angle: 0))
+        renderer.scale = 3
+        return (renderer.uiImage ?? UIImage(systemName: "soccerball") ?? UIImage()).withRenderingMode(.alwaysOriginal)
+    }()
 }
 
 /// Installs a live copy of the exact hero emblem inside the native analyst tab

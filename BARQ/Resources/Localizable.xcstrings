@@ -1,6 +1,66 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "مباريات دورياتي وبطولاتي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matches in my competitions"
+          }
+        }
+      }
+    },
+    "لا توجد مباريات للدوريات والبطولات المختارة اليوم أو غداً": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches in your selected competitions today or tomorrow."
+          }
+        }
+      }
+    },
+    "بيانات المباريات مؤقتاً غير محدّثة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match information has not been refreshed yet."
+          }
+        }
+      }
+    },
+    "اكتمل حد تحديث المباريات اليوم. يتجدد عند الساعة ٤ صباحاً بتوقيت الإمارات.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Today’s match update allowance has been used. Updates resume at 4 AM UAE time."
+          }
+        }
+      }
+    },
+    "ما قدرنا نحمّل المباريات. تحقق من اتصالك وجرّب مرة ثانية.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "We couldn’t load the matches. Check your connection and try again."
+          }
+        }
+      }
+    },
+    "البث المباشر": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Live matches"
+          }
+        }
+      }
+    },
     "الرئيسية": {
       "localizations": {
         "en": {

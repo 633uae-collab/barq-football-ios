@@ -1,0 +1,49 @@
+import XCTest
+
+final class HomeLayoutUITests: XCTestCase {
+    func testHomeContainsScrollableClubsSelectedFixturesAndFiveNativeTabs() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication.fotiq()
+        func defaultsData(_ object: Any) throws -> String {
+            let data = try JSONSerialization.data(withJSONObject: object)
+            return "<" + data.map { String(format: "%02x", $0) }.joined() + ">"
+        }
+        let clubs: [[String: Any]] = [(40, "Liverpool"), (42, "Arsenal"), (529, "Barcelona"), (541, "Real Madrid"),
+                                       (530, "Atletico Madrid"), (33, "Manchester United"), (47, "Tottenham")].map {
+            ["id": $0.0, "name": $0.1, "logo": "https://media.api-sports.io/football/teams/\($0.0).png"]
+        }
+        app.launchArguments = ["-lang", "en", "-apiOverride", "https://127.0.0.1:8443",
+                               "-favLeagues", try defaultsData([39, 145]), "-favTeams", try defaultsData(clubs)]
+        app.launch()
+        let all = app.descendants(matching: .any)
+        let card = all["home-live-card"].firstMatch
+        let rail = all["hero-clubs"].firstMatch
+        let first = all["hero-club-40"].firstMatch
+        let last = all["hero-club-47"].firstMatch
+        XCTAssertTrue(first.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(card.frame.contains(first.frame))
+        XCTAssertTrue(card.frame.contains(rail.frame))
+        rail.swipeLeft()
+        XCTAssertTrue(last.isHittable)
+        let position = last.frame.midY
+        rail.swipeRight()
+        XCTAssertTrue(first.isHittable)
+        XCTAssertEqual(position, first.frame.midY, accuracy: 2)
+        let row = all["upcoming-row-1557453"].firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
+        XCTAssertTrue(all["upcoming-row-1559185"].firstMatch.exists)
+        XCTAssertFalse(all["upcoming-row-1490586"].firstMatch.exists)
+        XCTAssertFalse(all["favorite-competitions"].firstMatch.exists)
+        XCTAssertGreaterThanOrEqual(row.frame.minY, card.frame.maxY - 1)
+        let bar = app.tabBars.firstMatch
+        XCTAssertEqual(bar.buttons.count, 5)
+        for button in bar.buttons.allElementsBoundByIndex {
+            XCTAssertTrue(bar.frame.insetBy(dx: -1, dy: -1).contains(button.frame))
+        }
+        XCTAssertTrue(bar.buttons["Analyst"].isHittable)
+        XCTAssertLessThanOrEqual(bar.frame.maxY, app.frame.maxY)
+        let attachment = XCTAttachment(screenshot: app.screenshot())
+        attachment.name = "Verified home layout"; attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

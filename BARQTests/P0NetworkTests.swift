@@ -29,6 +29,24 @@ final class P0NetworkTests: XCTestCase {
     struct Body: Codable { var ok = true }
     func api() -> API { API(protocolClasses: [P0Protocol.self], fixedBase: "https://stub.local", retryDelay: 0) }
 
+    func testDailyBudgetPausesSharedReadsAndRecoversAtUTCReset() async throws {
+        var clock = Date(timeIntervalSince1970: 86399)
+        let client = API(protocolClasses: [P0Protocol.self], fixedBase: "https://stub.local", retryDelay: 0, now: { clock })
+        P0Protocol.reset([(429, "application/json", #"{"error":"LOCAL_REQUEST_BUDGET"}"#),
+                          (200, "application/json", #"{"ok":true}"#)])
+        for path in ["/api/fixtures?date=today", "/api/feed", "/api/fixtures?date=today"] {
+            do { let _: Body = try await client.get(path, maxAge: 60); XCTFail("Quota must pause reads") }
+            catch APIError.dailyBudget { }
+        }
+        XCTAssertEqual(P0Protocol.count, 1)
+        clock = Date(timeIntervalSince1970: 86400)
+        async let first: Body = client.get("/api/fixtures?date=today", maxAge: 60)
+        async let second: Body = client.get("/api/fixtures?date=today", maxAge: 60)
+        let results = try await [first, second]
+        XCTAssertTrue(results.allSatisfy { $0.ok })
+        XCTAssertEqual(P0Protocol.count, 2)
+    }
+
     func testWriteRejectsHTTP200TunnelHTML() async {
         P0Protocol.reset([(200, "text/html", "<html>Site Unavailable</html>")])
         do { try await api().send("PUT", "/api/prefs/device", body: Body()); XCTFail("HTML must not acknowledge a write") }

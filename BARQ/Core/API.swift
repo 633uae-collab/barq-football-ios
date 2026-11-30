@@ -10,8 +10,12 @@ actor API {
     private let session: URLSession
     private let analystSession: URLSession
     private let retryDelay: Double
+    private let now: () -> Date
+    private var budgetResetsAt = Date.distantPast
+    private var generation = UUID()
+    private var pending: [String: Task<Data, Error>] = [:]
     /// `protocolClasses` lets unit tests inject a URLProtocol stub (offline / server error / missing data).
-    init(protocolClasses: [AnyClass]? = nil, fixedBase: String? = nil, retryDelay: Double = 1) {
+    init(protocolClasses: [AnyClass]? = nil, fixedBase: String? = nil, retryDelay: Double = 1, now: @escaping () -> Date = Date.init) {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 32 << 20, diskCapacity: 256 << 20)
         c.timeoutIntervalForRequest = 10
@@ -25,6 +29,7 @@ actor API {
         if let p = protocolClasses { ai.protocolClasses = p }
         analystSession = URLSession(configuration: ai)
         base = fixedBase; fixed = fixedBase
+        self.now = now
         self.retryDelay = retryDelay
     }
     private var mem: [String: (Date, Data)] = [:]
@@ -35,7 +40,21 @@ actor API {
             ?? "https://koora-ae.surge.sh/config.json"
     }
 
-    func resetBase() { base = fixed; mem.removeAll() }
+    func resetBase() {
+        generation = UUID()
+        pending.values.forEach { $0.cancel() }
+        pending.removeAll()
+        mem.removeAll()
+        budgetResetsAt = .distantPast
+        base = fixed
+    }
+
+    private func checkBudget(_ path: String) throws {
+        let resource = path.split(separator: "?").first?.split(separator: "/").dropFirst().first
+        if let resource, ["fixtures", "feed", "match", "stars", "catalog", "league", "team", "player",
+                          "lineups", "standings", "predictions", "h2h", "topscorers", "topassists"].contains(String(resource)),
+           now() < budgetResetsAt { throw APIError.dailyBudget }
+    }
 
     private func checkedBase(_ value: String) throws -> String {
         guard let url = URL(string: value), url.scheme == "https", url.host != nil,
@@ -61,17 +80,56 @@ actor API {
     /// Retries transient failures. The free Pinggy tunnel rotates its URL (the new one is published to config.json),
     /// so a dead/old tunnel (network error, 5xx, or a non-JSON interstitial page) drops the cached base and re-resolves.
     func get<T: Decodable>(_ path: String, maxAge: TimeInterval = 0, attempts: Int = 3, as: T.Type = T.self) async throws -> T {
-        if maxAge > 0, let hit = mem[path], Date().timeIntervalSince(hit.0) < maxAge {
+        if maxAge > 0, let hit = mem[path], now().timeIntervalSince(hit.0) < maxAge {
             return try JSONDecoder().decode(T.self, from: hit.1)
         }
+        try Task.checkCancellation()
+        try checkBudget(path)
+        let scope = generation
+        // Coalesce cacheable reads across tabs. Uncached reads retain caller-owned cancellation.
+        if maxAge == 0 {
+            let bytes = try await read(path, attempts: attempts, scope: scope, as: T.self)
+            return try JSONDecoder().decode(T.self, from: bytes)
+        }
+        let task: Task<Data, Error>
+        if let existing = pending[path] { task = existing }
+        else {
+            task = Task {
+                defer { if generation == scope { pending.removeValue(forKey: path) } }
+                return try await read(path, attempts: attempts, scope: scope, as: T.self)
+            }
+            pending[path] = task
+        }
+        let bytes = try await task.value
+        try Task.checkCancellation()
+        return try JSONDecoder().decode(T.self, from: bytes)
+    }
+
+    private func read<T: Decodable>(_ path: String, attempts: Int, scope: UUID, as: T.Type) async throws -> Data {
         var last: Error = APIError.offline
         for attempt in 0..<max(1, attempts) {
             if attempt > 0 { try await Task.sleep(for: .seconds(Double(attempt) * retryDelay)) }
             try Task.checkCancellation()
-            do { return try await fetchOnce(path) }
+            try checkBudget(path)
+            do {
+                let data = try await fetchOnce(path)
+                try Task.checkCancellation()
+                guard generation == scope else { throw CancellationError() }
+                _ = try JSONDecoder().decode(T.self, from: data)
+                if mem.count >= 128, let oldest = mem.min(by: { $0.value.0 < $1.value.0 })?.key {
+                    mem.removeValue(forKey: oldest)
+                }
+                mem[path] = (now(), data)
+                return data
+            }
             catch let e as APIError {
+                guard generation == scope else { throw CancellationError() }
                 last = e
                 switch e {
+                case .dailyBudget:
+                    let nextUTC = (floor(now().timeIntervalSince1970 / 86400) + 1) * 86400
+                    budgetResetsAt = Date(timeIntervalSince1970: nextUTC)
+                    throw e
                 case .offline, .temporary: base = fixed
                 default: throw e
                 }
@@ -80,7 +138,7 @@ actor API {
         throw last
     }
 
-    private func fetchOnce<T: Decodable>(_ path: String) async throws -> T {
+    private func fetchOnce(_ path: String) async throws -> Data {
         let b: String
         do { b = try await resolveBase() } catch {
             try Task.checkCancellation()
@@ -114,10 +172,7 @@ actor API {
             }
         }
         #endif
-        let v = try JSONDecoder().decode(T.self, from: data)
-        if mem.count >= 128, let oldest = mem.min(by: { $0.value.0 < $1.value.0 })?.key { mem.removeValue(forKey: oldest) }
-        mem[path] = (Date(), data)
-        return v
+        return data
     }
 
     func analystWelcome(language: String) async throws -> AnalystWelcome {
@@ -209,6 +264,7 @@ actor API {
             || String(data: data.prefix(256), encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines).hasPrefix("<") == true
         let message = html ? nil : (try? JSONDecoder().decode(ServerError.self, from: data))?.error
         // Preserve actionable provider/account errors (covered by the existing PLAN_LIMIT regression).
+        if status == 429 && message == "LOCAL_REQUEST_BUDGET" { throw APIError.dailyBudget }
         if message == "PLAN_LIMIT" { throw APIError.server("PLAN_LIMIT") }
         if status == 429 || status >= 500 || html { throw APIError.temporary(message ?? L.s("الخادم غير متاح مؤقتاً، جرّب بعد شوي")) }
         guard (200..<300).contains(status) else { throw APIError.server(message ?? "HTTP \(status)") }
@@ -228,10 +284,11 @@ struct AnyEncodable: Encodable {
 }
 
 enum APIError: LocalizedError {
-    case offline, bad, badResponse, server(String), temporary(String)
+    case offline, bad, badResponse, dailyBudget, server(String), temporary(String)
     var errorDescription: String? {
         switch self {
         case .offline: return L.s("الخادم غير متاح مؤقتاً، جرّب بعد شوي")
+        case .dailyBudget: return L.s("اكتمل حد تحديث المباريات اليوم. يتجدد عند الساعة ٤ صباحاً بتوقيت الإمارات.")
         case .bad: return L.s("طلب غير صالح")
         case .badResponse: return L.s("لم يؤكد الخادم حفظ التغييرات، سنحاول مرة أخرى")
         case .server(let m), .temporary(let m): return m

@@ -34,6 +34,16 @@ enum HomeFeed {
         }
     }
 
+    static func selectedFixtures(_ fixtures: [Fixture], leagues: Set<Int>) -> [Fixture] {
+        func group(_ f: Fixture) -> Int { f.isLive ? 0 : (notStarted.contains(f.status.short) ? 1 : 2) }
+        return dedupe(fixtures).filter { leagues.contains($0.league.id) }.sorted { a, b in
+            let first = group(a), second = group(b)
+            if first != second { return first < second }
+            if a.ts != b.ts { return first == 2 ? a.ts > b.ts : a.ts < b.ts }
+            return a.id < b.id
+        }
+    }
+
     /// Upcoming only (not started, kickoff in the future), soonest first, no duplicates.
     static func upcoming(_ all: [Fixture], leagues: Set<Int>, now: Date, limit: Int = 20) -> [Fixture] {
         Array(dedupe(all).filter { leagues.contains($0.league.id) && notStarted.contains($0.status.short) && $0.kickoff > now }

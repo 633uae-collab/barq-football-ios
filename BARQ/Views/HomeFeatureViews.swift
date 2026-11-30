@@ -8,12 +8,35 @@ let heroHeight: CGFloat = 206
 struct FavoritesHero: View {
     let matches: [Fixture]
     let lineupsReady: Set<Int>
+    var clubs: [TeamRef] = []
+    var dataAvailable = true
     var onAdd: () -> Void
     @State private var selected: Int?
 
     var body: some View {
-        VStack(spacing: 10) {
-            if matches.isEmpty {
+        VStack(spacing: 6) {
+            if !clubs.isEmpty {
+                ScrollView(.horizontal) {
+                    HStack(spacing: 12) {
+                        ForEach(clubs) { club in
+                            let match = matches.first { $0.home.id == club.id || $0.away.id == club.id }
+                            NavigationLink(value: match.map { Route.match($0.id) } ?? Route.team(club.id)) {
+                                RemoteImage(url: club.logo, size: 36)
+                                    .frame(width: 60, height: 44).contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(Text(verbatim: club.name))
+                            .accessibilityIdentifier("hero-club-\(club.id)")
+                        }
+                    }
+                }.scrollIndicators(.hidden)
+                    .scrollBounceBehavior(.always, axes: .horizontal)
+                    .accessibilityIdentifier("hero-clubs")
+            }
+            if !dataAvailable {
+                Label("البث المباشر", systemImage: "dot.radiowaves.left.and.right")
+                    .frame(maxWidth: .infinity, minHeight: 130)
+            } else if matches.isEmpty {
                 HeroEmpty(onAdd: onAdd)
             } else {
                 ScrollView(.horizontal) {
@@ -31,12 +54,15 @@ struct FavoritesHero: View {
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $selected)
                 .scrollIndicators(.hidden)
-                .frame(height: heroHeight)
+                .frame(height: heroHeight - 24)
                 .accessibilityIdentifier("home-hero")
                 .accessibilityValue(Text(verbatim: "\(selected ?? matches[0].id)"))
 
             }
         }
+        .modifier(HeroBackground())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("home-live-card")
         .onAppear { selected = HomeFeed.keepSelection(selected, in: matches.map(\.id)) }
         .onChange(of: matches.map(\.id)) { _, ids in selected = HomeFeed.keepSelection(selected, in: ids) }
     }
@@ -60,7 +86,7 @@ private struct HeroBackground: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding(.horizontal, 16).padding(.vertical, 12)
-            .frame(maxWidth: .infinity).frame(height: heroHeight)
+            .frame(maxWidth: .infinity)
             .background {
                 ZStack {
                     LinearGradient(colors: [.green.opacity(0.35), .blue.opacity(0.35), .black.opacity(0.4)], startPoint: .top, endPoint: .bottom)
@@ -85,7 +111,7 @@ struct HeroEmpty: View {
             .buttonStyle(.glassProminent).tint(Color.accentColor)
             .accessibilityIdentifier("hero-add")
         }
-        .modifier(HeroBackground())
+        .frame(maxWidth: .infinity, minHeight: heroHeight - 24)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hero-empty")
     }
@@ -134,7 +160,7 @@ struct FavoriteHeroCard: View {
             }
         }
         .padding(.bottom, hasPager ? 24 : 0)
-        .modifier(HeroBackground())
+        .frame(maxWidth: .infinity, minHeight: heroHeight - 24)
     }
 
     func team(_ t: TeamRef) -> some View {
@@ -175,14 +201,15 @@ struct UpcomingRow: View {
         ZStack(alignment: .topLeading) {
             NavigationLink(value: Route.match(f.id)) {
                 VStack(spacing: 6) {
-                    HStack(spacing: 6) {
-                        RemoteImage(url: f.league.logo, fallback: "trophy", size: 16)
-                        Text(f.league.name).font(.caption2.weight(.semibold)).foregroundStyle(.secondary).lineLimit(1)
-                    }.padding(.horizontal, 44)
                     HStack(spacing: 10) {
                         teamCol(f.home)
                         VStack(spacing: 3) {
-                            Text(HomeFeed.uaeTime(f.kickoff)).font(.headline).monospacedDigit()
+                            if f.isLive || f.isDone {
+                                FixtureScore(f: f).font(.headline).monospacedDigit()
+                                StatusBadge(f: f)
+                            } else if HomeFeed.notStarted.contains(f.status.short) {
+                                Text(HomeFeed.uaeTime(f.kickoff)).font(.headline).monospacedDigit()
+                            } else { StatusBadge(f: f) }
                             Text(HomeFeed.uaeDate(f.kickoff)).font(.caption2).foregroundStyle(.secondary)
                         }.frame(width: 92)
                         teamCol(f.away)

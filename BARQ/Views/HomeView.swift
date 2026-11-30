@@ -3,8 +3,8 @@ import SwiftUI
 struct HomeView: View {
     @Environment(AppStore.self) private var store
     @State private var today: [Fixture] = []
-    @State private var top: [Fixture] = []
-    @State private var latestAI: Insight?
+    @State private var loading = false
+    @State private var dayLoaded: String?
     @State private var error: String?
     @State private var loaded = false
     @State private var editing = false
@@ -26,6 +26,7 @@ struct HomeView: View {
         _stars = State(initialValue: snapshot?.stars)
         _lineupsReady = State(initialValue: snapshot?.lineupsReady ?? [])
         _loaded = State(initialValue: snapshot != nil)
+        _dayLoaded = State(initialValue: snapshot.map { Fmt.day(0, from: $0.savedAt) })
     }
 
     var body: some View {
@@ -33,9 +34,7 @@ struct HomeView: View {
             // Prepare visible native cards before reveal without constructing
             // every offscreen match row in the first layout transaction.
             LazyVStack(spacing: 14) {
-                FavoriteClubStrip()
                 feedContent
-                FavoriteCompetitionStrip()
             }
             .animation(.smooth(duration: 0.3), value: store.homeSections)
             .animation(.smooth(duration: 0.3), value: loaded)
@@ -80,9 +79,9 @@ struct HomeView: View {
             await load()
             while !Task.isCancelled {
                 let hot = today.contains { $0.isLive || HomeFeed.heroEligible($0, now: Date()) }
-                try? await Task.sleep(for: .seconds(error != nil && !loaded ? 5 : (hot ? 20 : 60)))
+                try? await Task.sleep(for: .seconds(error != nil ? 90 : (hot ? 60 : 180)))
                 if Task.isCancelled { break }
-                if (visible && scenePhase == .active) || !loaded { await load() }
+                if visible && scenePhase == .active { await load() }
             }
         }
         .task(id: footprintFixture?.id) { await loadFootprint() }
@@ -90,43 +89,42 @@ struct HomeView: View {
     }
 
     @ViewBuilder private var feedContent: some View {
+        FavoritesHero(matches: heroMatches, lineupsReady: lineupsReady, clubs: store.favTeams, dataAvailable: loaded) { adding = true }
         if let e = error {
             EmptyState(symbol: "wifi.exclamationmark", title: "تعذر التحميل", message: LocalizedStringKey(e))
             if loaded { Text("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة").font(.footnote).foregroundStyle(.secondary) }
             Button("إعادة المحاولة") { Task { await load() } }.buttonStyle(.glass)
                 .accessibilityIdentifier("home-retry")
         }
-        ForEach(store.homeSections, id: \.self) { key in
+        if favorites.leagues.isEmpty {
+            NavigationLink(value: Route.leagues) {
+                Label("اختر الدوريات والبطولات من المفضلة", systemImage: "trophy")
+            }.buttonStyle(.glass)
+        } else if loaded {
+            let list = HomeFeed.selectedFixtures(today + tomorrow, leagues: favorites.leagues)
+            if list.isEmpty && error == nil {
+                Text("لا توجد مباريات للدوريات والبطولات المختارة اليوم أو غداً")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(list) { UpcomingRow(f: $0) }
+        } else if error == nil {
+            ProgressView("جاري تحميل المباريات")
+        }
+        ForEach(store.homeSections.filter { $0 != "carousel" && $0 != "upcoming" }, id: \.self) { key in
             if loaded { section(key).transition(.opacity) }
-            else { LaunchHomeLoadingSection(key: key) }
+            else if error == nil { LaunchHomeLoadingSection(key: key) }
         }
     }
 
     @ViewBuilder func section(_ key: String) -> some View {
         switch key {
-        case "carousel":
-            // Favorites hero: always present (empty state keeps the same size), never hidden.
-            if loaded {
-                FavoritesHero(matches: heroMatches, lineupsReady: lineupsReady) { adding = true }
-            }
         case "stars":
             MatchFootprintCard(fixture: footprintFixture, stats: stars ?? [], detail: footprintDetail)
-        case "upcoming":
-            if loaded {
-                SectionHeader(title: "المباريات القادمة", symbol: "calendar")
-                FavoriteCompetitionsLink()
-                let list = HomeFeed.upcoming(today + tomorrow, leagues: favorites.leagues, now: now)
-                if list.isEmpty { EmptyState(symbol: "calendar", title: "لا توجد مباريات قادمة") }
-                ForEach(list) { UpcomingRow(f: $0) }
-                NavigationLink(value: Route.leagues) {
-                    Label("كل الدوريات", systemImage: "trophy").frame(maxWidth: .infinity)
-                }.buttonStyle(.glass)
-            }
         case "ticker":
             let live = today.filter { $0.isLive && favorites.followsClub(in: $0) }
             if !live.isEmpty { LiveTicker(matches: live) }
         case "ai":
-            if let i = latestAI {
+            if let i = store.notifications.first {
                 NavigationLink(value: Route.match(i.fixture)) { InsightCard(insight: i) }.buttonStyle(.plain)
             }
         case "favorites":
@@ -167,31 +165,48 @@ struct HomeView: View {
     }
 
     func load() async {
+        guard !loading else { return }
+        loading = true
+        defer { loading = false }
+        let day = Fmt.day(0)
+        if let dayLoaded, dayLoaded != day {
+            today = []; tomorrow = []; loaded = false; lineupsReady = []; stars = nil; footprintDetail = nil
+        }
+        if !loaded, let saved = await LaunchHomeCache.shared.savedFixtures(scope: LaunchHomePreparation.scope) {
+            today = saved.today; tomorrow = saved.tomorrow
+            stars = saved.stars; lineupsReady = saved.lineupsReady
+            loaded = true; dayLoaded = day
+            error = L.s("بيانات المباريات مؤقتاً غير محدّثة")
+        }
         do {
-            async let a: FixturesResponse = API.shared.get("/api/fixtures?date=\(Fmt.day(0))", maxAge: 15)
-            async let b: FixturesResponse? = try? API.shared.get("/api/fixtures?date=\(Fmt.day(1))", maxAge: 600)
-            async let c: FeedResponse? = try? API.shared.get("/api/feed", maxAge: 30)
-            // Show today's fixtures as soon as they arrive; optional services must not gate Home.
-            let t = try await a
-            today = t.fixtures
+            let current: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(day)", maxAge: 60)
+            try Task.checkCancellation()
+            today = current.fixtures
+            dayLoaded = day
             now = Date()
-            loaded = true; error = nil
+            loaded = true
+            error = current.stale == true ? L.s("بيانات المباريات مؤقتاً غير محدّثة") : nil
+            let following: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(Fmt.day(1))", maxAge: 900)
+            try Task.checkCancellation()
+            tomorrow = following.fixtures
+            if following.stale == true { error = L.s("بيانات المباريات مؤقتاً غير محدّثة") }
             saveLaunchSnapshot()
-            let tm = await b
-            if let tm { tomorrow = tm.fixtures }
-            top = MatchSort.topN(today: t.fixtures, tomorrow: tm?.fixtures ?? [])
-            let feed = await c
-            latestAI = feed?.insights.first
-            if let s: StarsResponse = try? await API.shared.get("/api/stars", maxAge: 60) { stars = s.players } else if stars == nil { stars = [] }
+            if let s: StarsResponse = try? await API.shared.get("/api/stars", maxAge: 600) { stars = s.players }
             if footprintDetail?.match.id == footprintFixture?.id, footprintFixture?.isLive == true { await loadFootprint() }
             // Official lineups for pre-match hero cards only (few requests, cached server-side).
             var ready = lineupsReady
             for f in heroMatches where !f.isLive && !ready.contains(f.id) {
-                if let d: MatchDetail = try? await API.shared.get("/api/match/\(f.id)", maxAge: 120), d.lineups.count >= 2 { ready.insert(f.id) }
+                if let d: MatchDetail = try? await API.shared.get("/api/match/\(f.id)", maxAge: 300), d.lineups.count >= 2 { ready.insert(f.id) }
             }
             lineupsReady = ready
             saveLaunchSnapshot()
-        } catch { self.error = error.localizedDescription }
+        } catch is CancellationError {
+            return
+        } catch APIError.dailyBudget {
+            self.error = L.s("اكتمل حد تحديث المباريات اليوم. يتجدد عند الساعة ٤ صباحاً بتوقيت الإمارات.")
+        } catch {
+            self.error = L.s("ما قدرنا نحمّل المباريات. تحقق من اتصالك وجرّب مرة ثانية.")
+        }
     }
 
     private func saveLaunchSnapshot() {
@@ -362,23 +377,32 @@ struct ReorderSectionsSheet: View {
     static let names: [String: (LocalizedStringKey, String)] = [
         "carousel": ("المباريات المفضلة", "sparkles.rectangle.stack"), "ticker": ("مباشر الآن", "dot.radiowaves.left.and.right"),
         "ai": ("آخر تحليل AI", "brain.head.profile"), "favorites": ("فرقك اليوم", "star"), "today": ("مباريات اليوم", "soccerball"),
-        "stars": ("بصمة اللقاء", "waveform.path.ecg"), "upcoming": ("المباريات القادمة", "calendar"),
+        "stars": ("بصمة اللقاء", "waveform.path.ecg"), "upcoming": ("مباريات دورياتي وبطولاتي", "calendar"),
     ]
     var body: some View {
         @Bindable var s = store
         NavigationStack {
             List {
                 Section {
-                    ForEach(s.homeSections, id: \.self) { k in
+                    let fixed = ["carousel", "upcoming"]
+                    let movable = store.homeSections.filter { !fixed.contains($0) }
+                    ForEach(fixed, id: \.self) { k in
+                        Label(Self.names[k]?.0 ?? "", systemImage: Self.names[k]?.1 ?? "square")
+                    }
+                    ForEach(movable, id: \.self) { k in
                         Label(Self.names[k]?.0 ?? "", systemImage: Self.names[k]?.1 ?? "square")
                             .accessibilityIdentifier("reorder-row-\(k)")
                     }
-                    .onMove { s.homeSections.move(fromOffsets: $0, toOffset: $1) }
+                    .onMove { offsets, destination in
+                        var order = movable
+                        order.move(fromOffsets: offsets, toOffset: destination)
+                        s.homeSections = fixed + order
+                    }
                 } header: { Text("اسحب لتغيير الترتيب") }
                 Section {
                     // Live preview: miniature of the Home page in the order being edited.
                     VStack(spacing: 6) {
-                        ForEach(Array(s.homeSections.enumerated()), id: \.element) { i, k in
+                        ForEach(Array((["carousel", "upcoming"] + store.homeSections.filter { $0 != "carousel" && $0 != "upcoming" }).enumerated()), id: \.element) { i, k in
                             HStack(spacing: 10) {
                                 Text(verbatim: "\(i + 1)").font(.caption.bold()).monospacedDigit()
                                     .frame(width: 22, height: 22).glassEffect(.regular, in: .circle)

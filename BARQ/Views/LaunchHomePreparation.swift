@@ -69,9 +69,13 @@ actor LaunchHomeCache {
             .appendingPathComponent("rider-home-v1.json")
     }
     func restore(scope: String) -> LaunchHomeSnapshot? {
+        guard let snapshot = savedFixtures(scope: scope), snapshot.usable(scope: scope) else { return nil }
+        return snapshot
+    }
+    func savedFixtures(scope: String) -> LaunchHomeSnapshot? {
         guard let data = try? Data(contentsOf: location), data.count < 2_000_000,
               let snapshot = try? JSONDecoder().decode(LaunchHomeSnapshot.self, from: data),
-              snapshot.usable(scope: scope) else { return nil }
+              snapshot.scope == scope, Fmt.day(0, from: snapshot.savedAt) == Fmt.day(0) else { return nil }
         return snapshot
     }
     func save(_ snapshot: LaunchHomeSnapshot) {

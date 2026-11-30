@@ -1,0 +1,74 @@
+name: FOTIQ 135.4 iPhone verification
+on:
+  push:
+    branches: [codex/fotiq-home-135-4]
+    paths-ignore:
+      - '.github/workflows/fotiq-internal-preview.yml'
+      - 'ci/internal-preview.mjs'
+permissions:
+  contents: read
+jobs:
+  simulator:
+    if: github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 36
+    steps:
+      - uses: actions/checkout@v4
+      - name: Select the verified Apple Silicon simulator and build tools
+        timeout-minutes: 10
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          mkdir -p qa
+          git rev-parse HEAD > qa/head.txt
+          xcodebuild -version > qa/xcode.txt
+          xcrun simctl list devices available -j > qa/devices.json
+          UDID=$(python3 -c 'import json; print(next(x["udid"] for k,v in json.load(open("qa/devices.json"))["devices"].items() if k.endswith("iOS-26-5") for x in v if x["name"] == "iPhone 17 Pro"))')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
+          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
+          ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/tools"
+          "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
+          xcrun simctl bootstatus "$UDID" -b
+          for attempt in {1..3}; do
+            xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -showdestinations > qa/destinations.log 2>&1 || true
+            if grep -Fq "$UDID" qa/destinations.log; then break; fi
+            sleep 5
+          done
+          grep -F "$UDID" qa/destinations.log
+      - name: Verify fixture evidence and saved selections
+        run: |
+          set -o pipefail
+          xcodebuild -quiet -project BARQFootball.xcodeproj -scheme BARQ -destination "id=$UDID" -derivedDataPath dd -parallel-testing-enabled NO CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test -only-testing:BARQTests/P0NetworkTests -only-testing:BARQTests/MatchFootprintTests -only-testing:BARQTests/HomeFeedTests
+      - name: Verify the live card, filtered matches and native navigation in the running app
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/home-replay"
+          mkdir -p "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$dir/key.pem" -out "$dir/local.pem" -subj '/CN=localhost' -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:TRUE' >/dev/null 2>&1
+          xcrun simctl keychain "$UDID" add-root-cert "$dir/local.pem"
+          python3 ci/home-fixture-replay.py "$dir/local.pem" "$dir/key.pem" >qa/replay.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "id=$UDID" -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath qa/Home.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test -only-testing:BARQUITests/HomeLayoutUITests -only-testing:BARQUITests/P0OfflineOnboardingUITests -only-testing:BARQUITests/PremiumExperienceUITests/testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs >qa/ui.log 2>&1 || { tail -100 qa/ui.log; exit 1; }
+      - name: Check one current fixtures response from the app service
+        if: always()
+        run: |
+          day=$(TZ=Asia/Dubai date +%F)
+          status=$(curl -sS --max-time 65 -o qa/live.json -w '%{http_code}' "https://barq-football-ios.onrender.com/api/fixtures?date=$day")
+          python3 - "$status" "$day" <<'PYLIVE'
+          import json, sys
+          p=json.load(open('qa/live.json'))
+          print('HTTP', sys.argv[1], 'fixture count', len(p.get('fixtures', [])), 'error', p.get('error'), 'stale',p.get('stale'))
+          if sys.argv[1]=='200':
+              assert p['date']==sys.argv[2] and isinstance(p['fixtures'], list)
+          PYLIVE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-iphone-results
+          path: |
+            qa/*.log
+            qa/Home.xcresult
+          retention-days: 5

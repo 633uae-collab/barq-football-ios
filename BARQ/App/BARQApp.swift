@@ -44,7 +44,7 @@ struct RootView: View {
     var body: some View {
         // Native iOS 26 floating Liquid Glass tab bar (system-provided material, not a blur imitation).
         // iPhone shows at most 5 tab items (incl. the search tab) before UIKit adds "More",
-        // so News lives in Home's toolbar + its own screen; Search uses the native search-role tab.
+        // so News lives in Home's toolbar + its own screen; Search shares the same native tab bar as the other four destinations.
         TabView(selection: $tab) {
             Tab("الرئيسية", systemImage: "house", value: AppTab.home) { NavigationStack { HomeView() } }
             Tab("المباريات", systemImage: "soccerball", value: AppTab.matches) { NavigationStack { MatchesView() } }
@@ -52,11 +52,13 @@ struct RootView: View {
             // hit target, selection and accessibility. A tiny UIKit bridge below
             // replaces only this item's static symbol with the live SwiftUI emblem;
             // SwiftUI otherwise snapshots animated custom Tab labels on iOS 26.
-            Tab("المحلل", systemImage: "circle", value: AppTab.ai) { NavigationStack { AIView() } }
+            Tab(value: AppTab.ai) { NavigationStack { AIView() } } label: {
+                Label { Text("المحلل") } icon: { Image(uiImage: AnalystTabArtwork.image).renderingMode(.original) }
+            }
             Tab("المفضلة", systemImage: "star", value: AppTab.favorites) { NavigationStack { FavoritesView() } }
-            Tab(value: AppTab.search, role: .search) { NavigationStack { SearchView() } }
+            Tab("بحث", systemImage: "magnifyingglass", value: AppTab.search) { NavigationStack { SearchView() } }
         }
-        .tabBarMinimizeBehavior(.onScrollDown)
+        .tabBarMinimizeBehavior(.never)
         .background(AnalystTabBarEmblemInstaller(selection: tab).frame(width: 0, height: 0))
         .sheet(item: Binding(get: { deepLink.fixtureId.map { IdBox(id: $0) } }, set: { deepLink.fixtureId = $0?.id })) { box in
             NavigationStack { MatchCenterView(fixtureId: box.id) }
@@ -87,7 +89,7 @@ struct IdBox: Identifiable { var id: Int }
         task = Task { @MainActor in
             var first = true
             while !Task.isCancelled {
-                if let feed: FeedResponse = try? await API.shared.get("/api/feed") {
+                if let feed: FeedResponse = try? await API.shared.get("/api/feed", maxAge: 300) {
                     store.notifications = feed.insights
                     let favNames = Set(store.favTeams.map(\.name))
                     let mutedNames = Set(store.favTeams.filter { store.mutedTeams.contains($0.id) }.map(\.name))
@@ -100,7 +102,7 @@ struct IdBox: Identifiable { var id: Int }
                     }
                     first = false
                 }
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(300))
             }
         }
     }
