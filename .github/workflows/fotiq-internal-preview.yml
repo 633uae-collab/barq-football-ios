@@ -12,7 +12,7 @@ jobs:
   internal:
     if: github.repository == '633uae-collab/barq-football-ios' && github.event.repository.private == false && github.ref == 'refs/heads/codex/fotiq-internal-135-1'
     runs-on: macos-26
-    timeout-minutes: 75
+    timeout-minutes: 115
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -23,6 +23,28 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: node ci/internal-preview.mjs preflight
+      - name: Generate a runner-local signing identity and its public certificate request
+        if: steps.check.outputs.upload == 'true'
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/fotiq-signing"
+          mkdir "$dir"
+          openssl genrsa -out "$dir/signing.pem" 2048
+          openssl req -new -key "$dir/signing.pem" -subj '/CN=FOTIQ Internal 135.1' -out "$dir/FOTIQ-135-1.certSigningRequest"
+          openssl pkey -in "$dir/signing.pem" -pubout -outform DER -out "$dir/public.der"
+      - name: Provide only the public signing request for the Account Holder
+        if: steps.check.outputs.upload == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-certificate-request
+          path: ${{ runner.temp }}/fotiq-signing/FOTIQ-135-1.certSigningRequest
+          retention-days: 1
+          if-no-files-found: error
+      - name: Match the issued distribution certificate and both App Store profiles
+        if: steps.check.outputs.upload == 'true'
+        env: *asc
+        run: node ci/internal-preview.mjs signing
       - name: Prepare the Xcode project
         if: steps.check.outputs.upload == 'true'
         run: |
@@ -31,6 +53,16 @@ jobs:
           curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
           echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
           ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/tools"
+          python3 - <<'PYPROJECT'
+          from pathlib import Path
+          p = Path('project.yml')
+          s = p.read_text()
+          for bundle, suffix in [('ae.barq.football', 'App'), ('ae.barq.football.widgets', 'Widgets')]:
+              anchor = '        PRODUCT_BUNDLE_IDENTIFIER: ' + bundle + '\n'
+              assert s.count(anchor) == 1
+              s = s.replace(anchor, anchor + '        PROVISIONING_PROFILE_SPECIFIER: "FOTIQ Internal 135.1 ' + suffix + '"\n')
+          p.write_text(s.replace('CODE_SIGN_STYLE: Automatic', 'CODE_SIGN_STYLE: Manual'))
+          PYPROJECT
           "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
       - name: Sign and upload the internal iPhone preview
         if: steps.check.outputs.upload == 'true'
@@ -52,9 +84,32 @@ jobs:
           /usr/libexec/PlistBuddy -c "Set :teamID $APPLE_TEAM_ID" "$opts"
           /usr/libexec/PlistBuddy -c "Set :testFlightInternalTestingOnly true" "$opts"
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          dir="$RUNNER_TEMP/fotiq-signing"
+          chain="$RUNNER_TEMP/fotiq-signing.keychain-db"
+          password=$(openssl rand -hex 24)
+          export P12PASSWORD="$password"
+          openssl x509 -inform DER -in "$dir/apple.cer" -out "$dir/apple.pem"
+          openssl pkcs12 -export -inkey "$dir/signing.pem" -in "$dir/apple.pem" -out "$dir/identity.p12" -passout env:P12PASSWORD -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
+          security create-keychain -p "$password" "$chain"
+          security set-keychain-settings -lut 7200 "$chain"
+          security unlock-keychain -p "$password" "$chain"
+          security import "$dir/identity.p12" -k "$chain" -P "$password" -T /usr/bin/codesign -T /usr/bin/security
+          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$chain" >/dev/null
+          security list-keychains -d user -s "$chain" "$HOME/Library/Keychains/login.keychain-db"
+          unset P12PASSWORD password
+          mkdir -p "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
+          for suffix in App Widgets; do
+            security cms -D -i "$dir/$suffix.mobileprovision" > "$dir/$suffix.plist"
+            uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$dir/$suffix.plist")
+            cp "$dir/$suffix.mobileprovision" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$uuid.mobileprovision"
+          done
+          /usr/libexec/PlistBuddy -c 'Set :signingStyle manual' "$opts"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' "$opts"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football string FOTIQ Internal 135.1 App' "$opts"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football.widgets string FOTIQ Internal 135.1 Widgets' "$opts"
           archive="$RUNNER_TEMP/FOTIQ.xcarchive"
           xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
             FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.1 > "$RUNNER_TEMP/archive.log" 2>&1 || {
             grep -Ei 'error:|requires.*profile|failed to' "$RUNNER_TEMP/archive.log" | tail -15; exit 1;
           }
@@ -62,6 +117,11 @@ jobs:
             -exportPath "$RUNNER_TEMP/export" "${auth[@]}" > "$RUNNER_TEMP/export.log" 2>&1 || {
             grep -Ei 'error:|requires.*profile|failed to|error [0-9]+' "$RUNNER_TEMP/export.log" | tail -15; exit 1;
           }
+      - name: Remove ephemeral signing materials
+        if: always() && steps.check.outputs.upload == 'true'
+        run: |
+          security delete-keychain "$RUNNER_TEMP/fotiq-signing.keychain-db" 2>/dev/null || true
+          rm -rf "$RUNNER_TEMP/fotiq-signing"
       - name: Assign the processed build and verify internal installation is available
         env: *asc
         run: node ci/internal-preview.mjs assign

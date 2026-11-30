@@ -1,5 +1,5 @@
-import { createHash, createPrivateKey, sign } from 'node:crypto';
-import { appendFileSync } from 'node:fs';
+import { createHash, createPrivateKey, sign, X509Certificate } from 'node:crypto';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const appId = '6840616070';
@@ -58,7 +58,61 @@ async function build() {
   return result.data.find(b => result.included?.some(v => v.id === b.relationships.preReleaseVersion.data.id
     && v.attributes.version === '1.0.0' && v.attributes.platform === 'IOS'));
 }
+async function matchingDistributionCert() {
+  const certs = await list('/v1/certificates?filter[certificateType]=DISTRIBUTION');
+  const expected = readFileSync(process.env.RUNNER_TEMP + '/fotiq-signing/public.der');
+  return certs.find(c => {
+    const cert = new X509Certificate(Buffer.from(c.attributes.certificateContent, 'base64'));
+    return cert.publicKey.export({ type: 'spki', format: 'der' }).equals(expected);
+  });
+}
+async function distributionMaterials() {
+  const directory = process.env.RUNNER_TEMP + '/fotiq-signing';
+  console.log('Waiting for distribution certificate matching this runner’s CSR');
+  let cert;
+  for (let i = 0; i < 80; i++) {
+    cert = await matchingDistributionCert();
+    if (cert) break;
+    await delay(30000);
+  }
+  if (!cert) throw new Error('Matching distribution certificate not found');
+  writeFileSync(directory + '/apple.cer', Buffer.from(cert.attributes.certificateContent, 'base64'));
+  console.log('Matched the distribution certificate to this runner');
+  for (const [bundle, suffix] of [['ae.barq.football','App'],['ae.barq.football.widgets','Widgets']]) {
+    const ids = await list('/v1/bundleIds?filter[identifier]=' + bundle);
+    const target = ids.find(b => b.attributes.identifier === bundle);
+    if (!target) throw new Error('Missing Apple bundle registration for ' + bundle);
+    const name = 'FOTIQ Internal 135.1 ' + suffix;
+    const query = '/v1/profiles?filter[name]=' + encodeURIComponent(name) + '&include=certificates,bundleId';
+    async function matchingProfile() {
+      const result = await api(query);
+      return result.data.find(p => p.attributes.profileState === 'ACTIVE' && p.attributes.profileType === 'IOS_APP_STORE'
+        && p.relationships.bundleId.data.id === target.id && p.relationships.certificates.data.some(c => c.id === cert.id));
+    }
+    let profile = await matchingProfile();
+    if (!profile) {
+      try {
+        await api('/v1/profiles', {data: {type: 'profiles', attributes: {name, profileType:'IOS_APP_STORE'},
+          relationships: {bundleId:{data:{type:'bundleIds',id:target.id}}, certificates:{data:[{type:'certificates',id:cert.id}]}}}});
+      } catch (e) {
+        if (!/^(403|409) /.test(e.message)) throw e;
+        console.log('Waiting for account holder to create the App Store profile: ' + name);
+      }
+      for (let i = 0; i < 55; i++) {
+        profile = await matchingProfile();
+        if (profile) break;
+        await delay(30000);
+      }
+    }
+    if (!profile) throw new Error('Matching profile unavailable for ' + bundle);
+    const full = (await api('/v1/profiles/' + profile.id)).data;
+    writeFileSync(directory + '/' + suffix + '.mobileprovision', Buffer.from(full.attributes.profileContent, 'base64'));
+    console.log('Matched distribution profile for ' + bundle);
+  }
+}
+
 async function run() {
+  if (process.argv[2] === 'signing') return distributionMaterials();
   const group = await targetGroup();
   const existing = await build();
   if (process.argv[2] === 'preflight') {
