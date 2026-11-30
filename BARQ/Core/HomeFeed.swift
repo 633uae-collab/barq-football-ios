@@ -48,6 +48,59 @@ enum HomeFeed {
         }
     }
 
+    struct CompetitionGroup: Identifiable {
+        var id: Int { league.id }
+        let league: LeagueRef
+        var matches: [Fixture]
+    }
+
+    struct ScheduleDay: Identifiable {
+        let id: Date
+        let competitions: [CompetitionGroup]
+    }
+
+    static let gulfCalendar: Calendar = {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = uae
+        return calendar
+    }()
+
+    static func dayKey(offset: Int = 0, from now: Date = Date()) -> String {
+        let parts = gulfCalendar.dateComponents([.year, .month, .day], from: now.addingTimeInterval(Double(offset) * 86400))
+        return String(format: "%04d-%02d-%02d", parts.year!, parts.month!, parts.day!)
+    }
+
+    static func dayTitle(_ date: Date, now: Date) -> String {
+        if gulfCalendar.isDate(date, inSameDayAs: now) { return L.s("اليوم") }
+        if gulfCalendar.isDate(date, inSameDayAs: now.addingTimeInterval(86400)) { return L.s("غداً") }
+        return uaeDate(date)
+    }
+
+    /// Current day feeds take precedence over the less frequently refreshed league schedules.
+    static func schedule(_ fixtures: [Fixture], leagues: Set<Int>, now: Date) -> [ScheduleDay] {
+        let start = gulfCalendar.startOfDay(for: now)
+        let matches = dedupe(fixtures).filter { leagues.contains($0.league.id) && $0.kickoff >= start }
+        let days = Dictionary(grouping: matches) { gulfCalendar.startOfDay(for: $0.kickoff) }
+        return days.sorted { $0.key < $1.key }.map { day, fixtures in
+            let groups = Dictionary(grouping: fixtures, by: { $0.league.id }).values.map { rows in
+                let sorted = rows.sorted { ($0.ts, $0.id) < ($1.ts, $1.id) }
+                return CompetitionGroup(league: sorted[0].league, matches: sorted)
+            }.sorted { ($0.matches[0].ts, $0.id) < ($1.matches[0].ts, $1.id) }
+            return ScheduleDay(id: day, competitions: groups)
+        }
+    }
+
+    private static let arabicNames = [39: "الدوري الإنجليزي", 140: "الدوري الإسباني", 135: "الدوري الإيطالي",
+        78: "الدوري الألماني", 61: "الدوري الفرنسي", 2: "دوري أبطال أوروبا", 3: "الدوري الأوروبي",
+        307: "الدوري السعودي", 301: "دوري المحترفين الإماراتي", 1: "كأس العالم"]
+    static func leagueName(_ league: LeagueRef, meta: LeagueMeta?, language: String) -> String {
+        if language == "ar" {
+            if let name = meta?.ar, !name.isEmpty { return name }
+            if let name = arabicNames[league.id] { return name }
+        }
+        return league.name
+    }
+
     /// Upcoming only (not started, kickoff in the future), soonest first, no duplicates.
     static func upcoming(_ all: [Fixture], leagues: Set<Int>, now: Date, limit: Int = 20) -> [Fixture] {
         Array(dedupe(all).filter { leagues.contains($0.league.id) && notStarted.contains($0.status.short) && $0.kickoff > now }

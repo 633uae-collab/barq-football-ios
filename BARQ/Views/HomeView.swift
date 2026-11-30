@@ -9,9 +9,11 @@ struct HomeView: View {
     @State private var loaded = false
     @State private var editing = false
     @State private var tomorrow: [Fixture] = []
-    @State private var additionalDays: [[Fixture]] = []
-    @State private var loadingMore = false
-    @State private var moreError: String?
+    @State private var leagueSchedules: [Int: [Fixture]] = [:]
+    @State private var scheduleLoading = false
+    @State private var scheduleError: String?
+    @State private var refreshGeneration = 0
+    @State private var checkedCurrentDay = false
     @State private var stars: [StarPlayer]?
     @State private var footprintDetail: MatchDetail?
     @State private var lineupsReady: Set<Int> = []
@@ -29,7 +31,7 @@ struct HomeView: View {
         _stars = State(initialValue: snapshot?.stars)
         _lineupsReady = State(initialValue: snapshot?.lineupsReady ?? [])
         _loaded = State(initialValue: snapshot != nil)
-        _dayLoaded = State(initialValue: snapshot.map { Fmt.day(0, from: $0.savedAt) })
+        _dayLoaded = State(initialValue: snapshot.map { HomeFeed.dayKey(from: $0.savedAt) })
     }
 
     var body: some View {
@@ -45,7 +47,7 @@ struct HomeView: View {
             }
             .accessibilityIdentifier("home-scroll")
             .contentMargins(.bottom, 12, for: .scrollContent)
-            .refreshable { await load() }
+            .refreshable { await retryFeed() }
             // Native TabView supplies the safe content region. Clip the scroll surface
             // itself so only the screen gradient can extend beneath the glass bar.
             .frame(width: viewport.size.width, height: max(0, viewport.size.height - 8), alignment: .top)
@@ -88,6 +90,10 @@ struct HomeView: View {
                 if visible && scenePhase == .active { await load() }
             }
         }
+        .task(id: ScheduleRequest(leagues: favorites.leagues, dayChecked: checkedCurrentDay,
+                                  refresh: refreshGeneration, timeWindow: Int(now.timeIntervalSince1970 / 21600))) {
+            await loadLeagueSchedules()
+        }
         .task(id: footprintFixture?.id) { await loadFootprint() }
     }
 
@@ -96,32 +102,35 @@ struct HomeView: View {
         if let e = error {
             EmptyState(symbol: "wifi.exclamationmark", title: "تعذر التحميل", message: LocalizedStringKey(e))
             if loaded { Text("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة").font(.footnote).foregroundStyle(.secondary) }
-            Button("إعادة المحاولة") { Task { await load() } }.buttonStyle(.glass)
+            Button("إعادة المحاولة") { Task { await retryFeed() } }.buttonStyle(.glass)
                 .accessibilityIdentifier("home-retry")
         }
         if favorites.leagues.isEmpty {
             NavigationLink(value: Route.leagues) {
                 Label("اختر الدوريات والبطولات من المفضلة", systemImage: "trophy")
             }.buttonStyle(.glass)
-        } else if loaded {
-            let list = HomeFeed.selectedFixtures(today + tomorrow + additionalDays.flatMap { $0 }, leagues: favorites.leagues)
-            if list.isEmpty && error == nil {
-                Text("لا توجد مباريات لاختياراتك في الأيام المعروضة")
-                    .font(.footnote).foregroundStyle(.secondary)
+        } else {
+            let days = HomeFeed.schedule(today + tomorrow + leagueSchedules.values.flatMap { $0 },
+                                         leagues: favorites.leagues, now: now)
+            ForEach(days) { day in
+                Text(verbatim: HomeFeed.dayTitle(day.id, now: now))
+                    .font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("schedule-day-\(HomeFeed.dayKey(from: day.id))")
+                ForEach(day.competitions) { competition in
+                    CompetitionMatchesCard(group: competition, meta: store.competitionsByID[competition.id], language: store.lang)
+                }
             }
-            ForEach(list) { UpcomingRow(f: $0) }
-            if let moreError {
-                Text(verbatim: moreError).font(.footnote).foregroundStyle(.secondary)
+            if let scheduleError, error == nil {
+                Text(verbatim: scheduleError).font(.footnote).foregroundStyle(.secondary)
+                Button("إعادة المحاولة") { refreshGeneration += 1 }.buttonStyle(.glass)
+            } else if days.isEmpty && error == nil {
+                if !checkedCurrentDay || scheduleLoading || !favorites.leagues.isSubset(of: Set(leagueSchedules.keys)) {
+                    ProgressView("جاري تحميل المباريات")
+                } else {
+                    Text("لا توجد مباريات مجدولة لاختياراتك حالياً").font(.footnote).foregroundStyle(.secondary)
+                }
             }
-            Button {
-                Task { await loadNextDay() }
-            } label: {
-                if loadingMore { ProgressView() }
-                else if moreError != nil { Label("إعادة المحاولة", systemImage: "arrow.clockwise") }
-                else { Label("عرض مباريات اليوم التالي", systemImage: "calendar.badge.plus") }
-            }.buttonStyle(.glass).disabled(loadingMore)
-        } else if error == nil {
-            ProgressView("جاري تحميل المباريات")
         }
         ForEach(store.homeSections.filter { $0 != "carousel" && $0 != "upcoming" }, id: \.self) { key in
             if loaded { section(key).transition(.opacity) }
@@ -177,17 +186,42 @@ struct HomeView: View {
         footprintDetail = detail
     }
 
-    private func loadNextDay() async {
-        guard !loadingMore, let dayLoaded, dayLoaded == Fmt.day(0) else { return }
-        loadingMore = true
-        defer { loadingMore = false }
-        let date = Fmt.day(additionalDays.count + 2)
-        do {
-            let result: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(date)", maxAge: 1800)
-            guard dayLoaded == self.dayLoaded, dayLoaded == Fmt.day(0), !Task.isCancelled else { return }
-            additionalDays.append(result.fixtures)
-            moreError = nil
-        } catch { moreError = loadMessage(error) }
+    private struct ScheduleRequest: Equatable {
+        let leagues: Set<Int>
+        let dayChecked: Bool
+        let refresh: Int
+        let timeWindow: Int
+    }
+
+    private func retryFeed() async {
+        await load()
+        refreshGeneration += 1
+    }
+
+    private func loadLeagueSchedules() async {
+        guard checkedCurrentDay else { return }
+        let ids = favorites.leagues
+        leagueSchedules = leagueSchedules.filter { ids.contains($0.key) }
+        scheduleError = nil
+        scheduleLoading = true
+        defer { if !Task.isCancelled { scheduleLoading = false } }
+        // A single cached calendar per selected competition also reaches knock-out rounds
+        // weeks away. Reuse the league screen's API path and stop on a shared quota failure.
+        for id in ids.sorted() {
+            do {
+                try Task.checkCancellation()
+                let result: LeagueFixtures = try await API.shared.get("/api/league/\(id)", maxAge: 21600)
+                try Task.checkCancellation()
+                guard favorites.leagues.contains(id) else { continue }
+                leagueSchedules[id] = result.next + result.last
+                if result.stale == true { scheduleError = L.s("بيانات المباريات مؤقتاً غير محدّثة") }
+            } catch {
+                guard !Task.isCancelled else { return }
+                scheduleError = loadMessage(error)
+                if case APIError.dailyBudget = error { break }
+                if case APIError.offline = error { break }
+            }
+        }
     }
 
     private func loadMessage(_ error: Error) -> String {
@@ -199,11 +233,13 @@ struct HomeView: View {
         guard !loading else { return }
         loading = true
         defer { loading = false }
-        let day = Fmt.day(0)
+        now = Date()
+        let day = HomeFeed.dayKey(from: now)
+        defer { if !Task.isCancelled { checkedCurrentDay = true } }
         if let dayLoaded, dayLoaded != day {
-            today = []; tomorrow = []; additionalDays = []; moreError = nil; loaded = false; lineupsReady = []; stars = nil; footprintDetail = nil
+            today = []; tomorrow = []; loaded = false; lineupsReady = []; stars = nil; footprintDetail = nil
         }
-        if !loaded, let saved = await LaunchHomeCache.shared.savedFixtures(scope: LaunchHomePreparation.scope) {
+        if !loaded, let saved = await LaunchHomeCache.shared.savedFixtures(scope: LaunchHomePreparation.scope), HomeFeed.dayKey(from: saved.savedAt) == day {
             today = saved.today; tomorrow = saved.tomorrow
             stars = saved.stars; lineupsReady = saved.lineupsReady
             loaded = true; dayLoaded = day
@@ -212,12 +248,13 @@ struct HomeView: View {
         do {
             let current: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(day)", maxAge: 60)
             try Task.checkCancellation()
+            checkedCurrentDay = true
             today = current.fixtures
             dayLoaded = day
             now = Date()
             loaded = true
             error = current.stale == true ? L.s("بيانات المباريات مؤقتاً غير محدّثة") : nil
-            let following: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(Fmt.day(1))", maxAge: 900)
+            let following: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(HomeFeed.dayKey(offset: 1, from: now))", maxAge: 900)
             try Task.checkCancellation()
             tomorrow = following.fixtures
             if following.stale == true { error = L.s("بيانات المباريات مؤقتاً غير محدّثة") }

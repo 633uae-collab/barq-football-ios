@@ -228,7 +228,7 @@ struct TopPlayer: Codable, Hashable, Identifiable {
 }
 struct TopPlayersResponse: Codable { var players: [TopPlayer]; var note: String? }
 
-struct LeagueFixtures: Codable { var league: LeagueMeta?; var next: [Fixture]; var last: [Fixture] }
+struct LeagueFixtures: Codable { var league: LeagueMeta?; var next: [Fixture]; var last: [Fixture]; var stale: Bool? }
 
 // MARK: Team / Player
 struct TeamInfo: Codable, Hashable { var id: Int; var name: String; var logo: String?; var country: String?; var founded: Int? }

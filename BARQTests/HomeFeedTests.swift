@@ -22,6 +22,24 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertTrue(HomeFeed.selectedFixtures(source, leagues: []).isEmpty)
     }
 
+    func testSelectedScheduleGroupsByGulfDayCompetitionAndActualKickoff() {
+        // 19:30 UTC is 23:30 in the UAE. Two kickoffs an hour apart belong to different days.
+        let clock = ISO8601DateFormatter().date(from: "2026-12-01T19:30:00Z")!
+        func match(_ id: Int, _ hours: Int, _ league: Int) -> Fixture {
+            var value = fx(id, inMin: 0, league: league)
+            value.ts = Int(clock.timeIntervalSince1970) + hours * 3600
+            return value
+        }
+        let one = match(1, 0, 39), two = match(2, 1, 39), three = match(3, 3, 39)
+        let cup = match(4, 2, 2), far = match(5, 240, 2)
+        let days = HomeFeed.schedule([one, three, far, two, cup, two, match(6, -24, 2), match(7, 1, 140)],
+                                     leagues: [39, 2], now: clock)
+        XCTAssertEqual(days.map { HomeFeed.dayKey(from: $0.id) }, ["2026-12-01", "2026-12-02", "2026-12-11"])
+        XCTAssertEqual(days.map { $0.competitions.map(\.id) }, [[39], [39, 2], [2]])
+        XCTAssertEqual(days[1].competitions[0].matches.map(\.id), [2, 3])
+        XCTAssertEqual(days[2].competitions[0].matches.map(\.id), [5])
+    }
+
     // (1) favorite more than 1 h away is not in the top card
     func test01_FavoriteMoreThanHourAwayNotInHero() {
         XCTAssertTrue(HomeFeed.hero([fx(1, inMin: 61)], favorites: favs(1), now: now).isEmpty)

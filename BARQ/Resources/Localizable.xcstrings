@@ -1,6 +1,26 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "غداً": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tomorrow"
+          }
+        }
+      }
+    },
+    "لا توجد مباريات مجدولة لاختياراتك حالياً": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No matches are currently scheduled for your selections."
+          }
+        }
+      }
+    },
     "عرض مباريات اليوم التالي": {
       "localizations": {
         "en": {

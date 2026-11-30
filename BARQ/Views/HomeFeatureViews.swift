@@ -16,29 +16,39 @@ struct FavoritesHero: View {
     var body: some View {
         VStack(spacing: 6) {
             if !clubs.isEmpty {
-                ScrollView(.horizontal) {
-                    HStack(spacing: 12) {
-                        ForEach(clubs) { club in
-                            let match = matches.first { $0.home.id == club.id || $0.away.id == club.id }
-                            NavigationLink(value: match.map { Route.match($0.id) } ?? Route.team(club.id)) {
-                                RemoteImage(url: club.logo, size: 36)
-                                    .frame(width: 60, height: 44).contentShape(.rect)
+                GeometryReader { rail in
+                    let gap: CGFloat = 10
+                    let count = CGFloat(clubs.count)
+                    let slot = max(76, (rail.size.width - (count - 1) * gap) / count)
+                    ScrollView(.horizontal) {
+                        HStack(spacing: gap) {
+                            ForEach(clubs) { club in
+                                let match = matches.first { $0.home.id == club.id || $0.away.id == club.id }
+                                NavigationLink(value: match.map { Route.match($0.id) } ?? Route.team(club.id)) {
+                                    RemoteImage(url: club.logo, size: 60)
+                                        .frame(width: slot, height: 68).contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(Text(verbatim: club.name))
+                                .accessibilityIdentifier("hero-club-\(club.id)")
                             }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(Text(verbatim: club.name))
-                            .accessibilityIdentifier("hero-club-\(club.id)")
                         }
+                        .frame(minWidth: rail.size.width)
                     }
-                }.scrollIndicators(.hidden)
-                    .scrollBounceBehavior(.always, axes: .horizontal)
+                    .scrollIndicators(.hidden)
                     .accessibilityIdentifier("hero-clubs")
+                }
+                .frame(height: 68)
             }
             if !dataAvailable {
                 Label("البث المباشر", systemImage: "dot.radiowaves.left.and.right")
-                    .frame(maxWidth: .infinity, minHeight: 130)
+                    .frame(maxWidth: .infinity, minHeight: 36)
             } else if matches.isEmpty {
                 HeroEmpty(onAdd: onAdd)
             } else {
+                if !matches.contains(where: \.isLive) {
+                    Text("لا توجد مباريات مباشرة حالياً").font(.subheadline).foregroundStyle(.secondary)
+                }
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
                         ForEach(matches) { f in
@@ -101,8 +111,7 @@ private struct HeroBackground: ViewModifier {
 struct HeroEmpty: View {
     var onAdd: () -> Void
     var body: some View {
-        VStack(spacing: 12) {
-            Image(systemName: "star.circle").font(.system(size: 34)).foregroundStyle(Color.accentColor)
+        VStack(spacing: 8) {
             Text("لا توجد مباريات مباشرة حالياً").font(.headline).multilineTextAlignment(.center)
             Button(action: onAdd) {
                 Label("اختيار الأندية", systemImage: "star").font(.subheadline.bold())
@@ -111,7 +120,7 @@ struct HeroEmpty: View {
             .buttonStyle(.glassProminent).tint(Color.accentColor)
             .accessibilityIdentifier("hero-add")
         }
-        .frame(maxWidth: .infinity, minHeight: heroHeight - 24)
+        .frame(maxWidth: .infinity)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("hero-empty")
     }
@@ -192,38 +201,58 @@ struct FavoriteHeroCard: View {
     }
 }
 
-/// BOTTOM: upcoming match card in the existing MatchRow style + date, UAE time and a favorite star.
+struct CompetitionMatchesCard: View {
+    let group: HomeFeed.CompetitionGroup
+    let meta: LeagueMeta?
+    let language: String
+
+    var body: some View {
+        GlassCard {
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 8) {
+                    RemoteImage(url: group.league.logo ?? meta?.logo, fallback: "trophy", size: 26)
+                    Text(verbatim: HomeFeed.leagueName(group.league, meta: meta, language: language))
+                        .font(.headline)
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("schedule-league-\(group.id)")
+                ForEach(group.matches) { fixture in
+                    Divider()
+                    UpcomingRow(f: fixture)
+                }
+            }
+        }
+    }
+}
+
 struct UpcomingRow: View {
     let f: Fixture
     @Environment(AppStore.self) private var store
     var body: some View {
         let starred = store.savedMatches.contains(f.id)
-        ZStack(alignment: .topLeading) {
+        HStack(spacing: 4) {
             NavigationLink(value: Route.match(f.id)) {
-                VStack(spacing: 6) {
-                    HStack(spacing: 10) {
-                        teamCol(f.home)
-                        VStack(spacing: 3) {
-                            if f.isLive || f.isDone {
-                                FixtureScore(f: f).font(.headline).monospacedDigit()
-                                StatusBadge(f: f)
-                            } else if HomeFeed.notStarted.contains(f.status.short) {
-                                Text(HomeFeed.uaeTime(f.kickoff)).font(.headline).monospacedDigit()
-                            } else { StatusBadge(f: f) }
-                            Text(HomeFeed.uaeDate(f.kickoff)).font(.caption2).foregroundStyle(.secondary)
-                        }.frame(width: 92)
-                        teamCol(f.away)
-                    }
+                HStack(spacing: 4) {
+                    teamCol(f.home)
+                    VStack(spacing: 3) {
+                        if f.isLive || f.isDone {
+                            FixtureScore(f: f).font(.headline).monospacedDigit()
+                            StatusBadge(f: f)
+                        } else if HomeFeed.notStarted.contains(f.status.short) {
+                            Text(HomeFeed.uaeTime(f.kickoff)).font(.subheadline.bold()).monospacedDigit()
+                            Text("القادمة").font(.caption2).foregroundStyle(.secondary)
+                        } else { StatusBadge(f: f) }
+                    }.frame(minWidth: 64)
+                    teamCol(f.away)
                 }
-                .padding(.vertical, 12).padding(.horizontal, 10)
-                .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
+                .padding(.vertical, 4).contentShape(.rect)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Text(verbatim: "\(f.home.name) × \(f.away.name) · \(statusLabel) · \(resultLabel)"))
             .accessibilityIdentifier("upcoming-row-\(f.id)")
             .accessibilityValue(Text(verbatim: "\(f.ts)"))
             Button { withAnimation(.snappy) { store.toggleSaved(f.id) } } label: {
-                Image(systemName: starred ? "star.fill" : "star").font(.body.bold())
+                Image(systemName: starred ? "star.fill" : "star").font(.footnote.bold())
                     .foregroundStyle(starred ? Color.accentColor : .secondary)
                     .frame(width: 44, height: 44).contentShape(.rect)
             }
@@ -248,7 +277,7 @@ struct UpcomingRow: View {
     func teamCol(_ t: TeamRef) -> some View {
         VStack(spacing: 6) {
             RemoteImage(url: t.logo, size: 38)
-            Text(t.name).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(t.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
         }.frame(maxWidth: .infinity)
     }
 }

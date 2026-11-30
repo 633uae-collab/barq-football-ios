@@ -1,4 +1,4 @@
-name: FOTIQ 135.4 iPhone verification
+name: FOTIQ Home iPhone verification
 on:
   push:
     branches: [codex/fotiq-home-135-4]
