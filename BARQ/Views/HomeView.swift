@@ -15,6 +15,7 @@ struct HomeView: View {
     @State private var scheduleError: String?
     @State private var refreshGeneration = 0
     @State private var checkedCurrentDay = false
+    @State private var schedule: [HomeFeed.ScheduleDay] = []
     @State private var stars: [StarPlayer]?
     @State private var footprintDetail: MatchDetail?
     @State private var lineupsReady: Set<Int> = []
@@ -42,7 +43,6 @@ struct HomeView: View {
                     feedContent
                 }
                 .animation(.smooth(duration: 0.3), value: store.homeSections)
-                .animation(.smooth(duration: 0.3), value: loaded)
                 .padding(.horizontal)
                 .padding(.top, 2)
             }
@@ -95,11 +95,17 @@ struct HomeView: View {
                                   refresh: refreshGeneration, timeWindow: Int(now.timeIntervalSince1970 / 21600))) {
             await loadLeagueSchedules()
         }
+        .onChange(of: today, initial: true) { rebuildSchedule() }
+        .onChange(of: tomorrow) { rebuildSchedule() }
+        .onChange(of: leagueSchedules) { rebuildSchedule() }
+        .onChange(of: favorites.leagues) { rebuildSchedule() }
+        .onChange(of: HomeFeed.dayKey(from: now)) { rebuildSchedule() }
         .task(id: footprintFixture?.id) { await loadFootprint() }
     }
 
     @ViewBuilder private var feedContent: some View {
-        FavoritesHero(matches: heroMatches, lineupsReady: lineupsReady, clubs: store.favTeams, dataAvailable: loaded) { adding = true }
+        FavoritesHero(matches: today + overnight + tomorrow + leagueSchedules.values.flatMap { $0 },
+                      lineupsReady: lineupsReady, clubs: store.favTeams, now: now, refresh: refreshGeneration) { adding = true }
         if let e = error {
             EmptyState(symbol: "wifi.exclamationmark", title: "تعذر التحميل", message: LocalizedStringKey(e))
             if loaded { Text("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة").font(.footnote).foregroundStyle(.secondary) }
@@ -111,31 +117,32 @@ struct HomeView: View {
                 Label("اختر الدوريات والبطولات من المفضلة", systemImage: "trophy")
             }.buttonStyle(.glass)
         } else {
-            let days = HomeFeed.schedule(today + tomorrow + leagueSchedules.values.flatMap { $0 },
-                                         leagues: favorites.leagues, now: now)
-            ForEach(days) { day in
-                Text(verbatim: HomeFeed.dayTitle(day.id, now: now))
-                    .font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityAddTraits(.isHeader)
-                    .accessibilityIdentifier("schedule-day-\(HomeFeed.dayKey(from: day.id))")
-                ForEach(day.competitions) { competition in
-                    CompetitionMatchesCard(group: competition, meta: store.competitionsByID[competition.id], language: store.lang)
+            // A lazy stack must measure a day as one stable child. Variable sibling counts
+            // (a floating title followed by nested ForEach cards) left gaps during fast scrolling.
+            ForEach(schedule) { day in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: HomeFeed.dayTitle(day.id, now: now))
+                        .font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("schedule-day-\(HomeFeed.dayKey(from: day.id))")
+                    ForEach(day.competitions) { competition in
+                        CompetitionMatchesCard(group: competition, meta: store.competitionsByID[competition.id], language: store.lang)
+                    }
                 }
             }
             if let scheduleError, error == nil {
                 Text(verbatim: scheduleError).font(.footnote).foregroundStyle(.secondary)
                 Button("إعادة المحاولة") { refreshGeneration += 1 }.buttonStyle(.glass)
-            } else if days.isEmpty && error == nil {
+            } else if schedule.isEmpty && error == nil {
                 if !checkedCurrentDay || scheduleLoading || !favorites.leagues.isSubset(of: Set(leagueSchedules.keys)) {
-                    ProgressView("جاري تحميل المباريات")
+                    ProgressView().controlSize(.small).accessibilityLabel("جدول المباريات")
                 } else {
                     Text("لا توجد مباريات مجدولة لاختياراتك حالياً").font(.footnote).foregroundStyle(.secondary)
                 }
             }
         }
         ForEach(store.homeSections.filter { $0 != "carousel" && $0 != "upcoming" }, id: \.self) { key in
-            if loaded { section(key).transition(.opacity) }
-            else if error == nil { LaunchHomeLoadingSection(key: key) }
+            if loaded { section(key) }
         }
     }
 
@@ -194,13 +201,17 @@ struct HomeView: View {
         let timeWindow: Int
     }
 
+    private func rebuildSchedule() {
+        schedule = HomeFeed.schedule(today + tomorrow + leagueSchedules.values.flatMap { $0 },
+                                     leagues: favorites.leagues, now: now)
+    }
+
     private func retryFeed() async {
         await load()
         refreshGeneration += 1
     }
 
     private func loadLeagueSchedules() async {
-        await LaunchGate.wait()
         guard !Task.isCancelled else { return }
         let ids = favorites.leagues
         leagueSchedules = leagueSchedules.filter { ids.contains($0.key) }
@@ -218,6 +229,7 @@ struct HomeView: View {
             if entry?.isFresh(at: Date()) != true { needNetwork.append(id) }
         }
         guard checkedCurrentDay else { return }
+        await LaunchGate.wait()
         for id in needNetwork {
             do {
                 try Task.checkCancellation()
@@ -259,7 +271,6 @@ struct HomeView: View {
             today = saved.today; tomorrow = saved.tomorrow
             stars = saved.stars; lineupsReady = saved.lineupsReady
             loaded = true; dayLoaded = day
-            error = L.s("بيانات المباريات مؤقتاً غير محدّثة")
         }
         do {
             let current: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(day)", maxAge: 60)
@@ -269,6 +280,7 @@ struct HomeView: View {
             dayLoaded = day
             now = Date()
             loaded = true
+            saveLaunchSnapshot()
             error = current.stale == true ? L.s("بيانات المباريات مؤقتاً غير محدّثة") : nil
             if HomeFeed.gulfCalendar.component(.hour, from: now) < 4 && !favorites.teams.isEmpty {
                 do {

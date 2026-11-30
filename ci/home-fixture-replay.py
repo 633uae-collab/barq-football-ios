@@ -35,6 +35,11 @@ class Handler(BaseHTTPRequestHandler):
             day = parse_qs(url.query)["date"][0]
             rows = [item["match"] for item in details if item["match"]["date"][:10] == day]
             body = {"date": day, "fixtures": rows, "stale": False}
+        elif url.path.startswith("/api/team/"):
+            club = int(url.path.rsplit("/", 1)[1])
+            rows = [item["match"] for item in details
+                    if club in (item["match"]["home"]["id"], item["match"]["away"]["id"])]
+            body = {"next": [row for row in rows if row["status"]["short"] == "NS"], "stale": False}
         elif url.path.startswith("/api/league/"):
             league = int(url.path.rsplit("/", 1)[1])
             rows = [item["match"] for item in details if item["match"]["league"]["id"] == league]

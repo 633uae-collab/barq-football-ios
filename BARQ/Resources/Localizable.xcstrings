@@ -1,6 +1,11 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "جدول النادي": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Club fixtures"}}}},
+    "تعذر تحديث جدول النادي": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn’t refresh this club’s fixtures"}}}},
+    "لا توجد مباراة قادمة معلنة": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No upcoming match has been announced"}}}},
+    "التوقيت غير مؤكد": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Kickoff time to be confirmed"}}}},
+    "جدول المباريات": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Match schedule"}}}},
     "غداً": {
       "localizations": {
         "en": {

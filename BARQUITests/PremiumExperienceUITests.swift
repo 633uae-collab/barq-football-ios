@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 
 final class PremiumExperienceUITests: XCTestCase {
     func testAnalystEmblemStaysInComposer() {
@@ -81,6 +82,32 @@ final class PremiumExperienceUITests: XCTestCase {
         XCTAssertNotEqual(firstTab, secondTab, "The compact analyst emblem must keep rotating in the native tab bar")
         XCTAssertEqual(app.tabBars.buttons.count, 5, "The emblem must not change the approved tab-bar layout")
     }
+    func testArabicAnalystIconRotatesOnHomeBeforeSelectingAnyTab() throws {
+        let app = XCUIApplication.fotiq()
+        app.launchArguments = ["-lang", "ar", "-apiOverride", "https://127.0.0.1:8443"]
+        app.launch()
+        let icon = app.tabBars.buttons["المحلل"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 30))
+        sleep(3)
+        let before = icon.screenshot().image
+        sleep(2)
+        let after = icon.screenshot().image
+        // Crop away the tab title and bar edges. Compare decoded pixels, not PNG metadata.
+        func centerPixels(_ image: UIImage) throws -> Data {
+            let cg = try XCTUnwrap(image.cgImage)
+            let w = cg.width, h = cg.height
+            let crop = CGRect(x: w / 2 - h / 6, y: h / 4, width: h / 3, height: h / 3)
+            let center = try XCTUnwrap(cg.cropping(to: crop))
+            let space = CGColorSpaceCreateDeviceRGB()
+            let context = try XCTUnwrap(CGContext(data: nil, width: center.width, height: center.height,
+                bitsPerComponent: 8, bytesPerRow: center.width * 4, space: space,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            context.draw(center, in: CGRect(x: 0, y: 0, width: center.width, height: center.height))
+            return Data(bytes: try XCTUnwrap(context.data), count: center.height * context.bytesPerRow)
+        }
+        XCTAssertNotEqual(try centerPixels(before), try centerPixels(after))
+    }
+
     func testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs() throws {
         continueAfterFailure = false
         let app = XCUIApplication.fotiq()

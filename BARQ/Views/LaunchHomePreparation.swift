@@ -158,36 +158,6 @@ struct LaunchPreparedPlayerPhoto: View {
     }
 }
 
-/// Same native cards and dimensions while no valid local response exists. Text
-/// is explicitly redacted; a placeholder must never assert invented match data.
-struct LaunchHomeLoadingSection: View {
-    let key: String
-    var body: some View {
-        Group {
-            switch key {
-            case "carousel": FavoritesHero(matches: [], lineupsReady: []) {}
-            case "stars": MatchFootprintCard(fixture: nil, stats: [], detail: nil)
-            case "upcoming", "today":
-                SectionHeader(title: key == "upcoming" ? "المباريات القادمة" : "مباريات اليوم", symbol: "calendar")
-                GlassCard {
-                    HStack {
-                        Image(systemName: "shield").font(.largeTitle)
-                        Spacer(); Text("جاري تحميل المباريات"); Spacer()
-                        Image(systemName: "shield").font(.largeTitle)
-                    }.frame(height: 52)
-                }
-            default: EmptyView()
-            }
-        }
-        .redacted(reason: .placeholder)
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("جاري تحميل المباريات")
-        .accessibilityIdentifier("launch-home-placeholder-" + key)
-    }
-}
-
-
 /// Keep the existing countdown typography and cadence, but avoid periodic
 /// SwiftUI graph work while the prepared destination is covered.
 struct LaunchPreparedCountdown: View {
@@ -196,8 +166,14 @@ struct LaunchPreparedCountdown: View {
     var body: some View {
         Group {
             if ticking {
-                TimelineView(.periodic(from: .now, by: HomeFeed.uiTest ? 30 : 1)) { context in
-                    Text(verbatim: HomeFeed.countdown(to: kickoff, now: context.date))
+                TimelineView(.periodic(from: .now, by: 60)) { context in
+                    let days = max(0, Int(kickoff.timeIntervalSince(context.date)) / 86400)
+                    if days > 0 {
+                        Text(kickoff, style: .relative).font(.headline)
+                    } else {
+                        Text(timerInterval: Date.distantPast...kickoff, countsDown: true, showsHours: true)
+                            .multilineTextAlignment(.center)
+                    }
                 }
             } else {
                 Text(verbatim: HomeFeed.countdown(to: kickoff, now: Date()))

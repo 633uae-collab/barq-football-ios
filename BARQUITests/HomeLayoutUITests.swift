@@ -1,29 +1,34 @@
 import XCTest
 
 final class HomeLayoutUITests: XCTestCase {
-    func testTwoArabicFavoritesShareTheFullWidthOfACompactLiveCard() throws {
+    func testArabicStarredPagesSwipeBothWaysAndFindANextMatchOutsideFavoriteLeagues() throws {
         let app = XCUIApplication.fotiq()
-        let clubs: [[String: Any]] = [("Barcelona", 529), ("Real Madrid", 541)].map { name, id in
+        let clubs: [[String: Any]] = [("Barcelona", 529), ("Dender", 6215)].map { name, id in
             ["id": id, "name": name, "logo": "https://media.api-sports.io/football/teams/\(id).png"]
         }
         let data = try JSONSerialization.data(withJSONObject: clubs)
         let encoded = "<" + data.map { String(format: "%02x", $0) }.joined() + ">"
-        app.launchArguments = ["-lang", "ar", "-apiOverride", "https://127.0.0.1:8443", "-favTeams", encoded]
+        app.launchArguments = ["-lang", "ar", "-apiOverride", "https://127.0.0.1:8443", "-favTeams", encoded,
+                               "-favLeagues", "<5b33395d>"]
         app.launch()
         let elements = app.descendants(matching: .any)
-        let empty = elements["hero-empty"].firstMatch
-        XCTAssertTrue(empty.waitForExistence(timeout: 35), app.debugDescription)
-        let card = elements["home-live-card"].firstMatch
-        let first = elements["hero-club-529"].firstMatch, second = elements["hero-club-541"].firstMatch
-        XCTAssertTrue(card.frame.contains(first.frame) && card.frame.contains(second.frame))
-        XCTAssertEqual(first.frame.midY, second.frame.midY, accuracy: 1)
-        XCTAssertEqual(first.frame.width, second.frame.width, accuracy: 1)
-        XCTAssertGreaterThan(abs(first.frame.midX - second.frame.midX), card.frame.width * 0.40)
-        XCTAssertLessThan(card.frame.height, 210)
-        XCTAssertFalse(elements["hero-club-40"].firstMatch.exists)
+        let hero = elements["home-hero"].firstMatch
+        XCTAssertTrue(hero.waitForExistence(timeout: 35), app.debugDescription)
+        let empty = app.staticTexts["لا توجد مباراة قادمة معلنة"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 20))
+        XCTAssertFalse(app.staticTexts["جاري تحميل المباريات"].exists)
+        XCTAssertFalse(elements["hero-club-40"].firstMatch.isHittable)
+        hero.swipeRight()
+        let game = elements["hero-page-1559185"].firstMatch
+        XCTAssertTrue(game.waitForExistence(timeout: 15))
+        XCTAssertTrue(game.isHittable)
+        XCTAssertTrue(elements["home-live-card"].firstMatch.frame.contains(game.frame))
+        XCTAssertFalse(elements["schedule-league-145"].firstMatch.exists)
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Arabic two-club layout"; shot.lifetime = .keepAlways
-        add(shot)
+        shot.name = "Arabic starred club with next kickoff"; shot.lifetime = .keepAlways; add(shot)
+        hero.swipeLeft()
+        XCTAssertTrue(empty.waitForExistence(timeout: 10))
+        XCTAssertTrue(elements["hero-club-529"].firstMatch.isHittable)
     }
 
     func testArabicQuotaMessageAndRetryKeepTheOriginalLiveCardOnScreen() {
@@ -55,20 +60,19 @@ final class HomeLayoutUITests: XCTestCase {
         app.launch()
         let all = app.descendants(matching: .any)
         let card = all["home-live-card"].firstMatch
-        let rail = all["hero-clubs"].firstMatch
+        let rail = all["home-hero"].firstMatch
         let first = all["hero-club-40"].firstMatch
-        let last = all["hero-club-47"].firstMatch
+        let second = all["hero-club-42"].firstMatch
         XCTAssertTrue(first.waitForExistence(timeout: 30), app.debugDescription)
         XCTAssertTrue(card.frame.contains(first.frame))
         XCTAssertTrue(card.frame.contains(rail.frame))
         XCTAssertGreaterThan(rail.frame.width, card.frame.width * 0.80)
-        XCTAssertGreaterThanOrEqual(first.frame.height, 60)
+        XCTAssertGreaterThanOrEqual(first.frame.height, 44)
         rail.swipeLeft()
-        XCTAssertTrue(last.isHittable)
-        let position = last.frame.midY
+        XCTAssertTrue(second.isHittable)
+        XCTAssertFalse(first.isHittable)
         rail.swipeRight()
         XCTAssertTrue(first.isHittable)
-        XCTAssertEqual(position, first.frame.midY, accuracy: 2)
         let row = all["upcoming-row-1557453"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)
         let leagueHeader = all["schedule-league-39"].firstMatch

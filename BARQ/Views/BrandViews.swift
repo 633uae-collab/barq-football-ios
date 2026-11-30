@@ -75,35 +75,92 @@ struct AnalystEmblem: View {
 private struct AnalystEmblemFace: View {
     let size: CGFloat
     let angle: Double
+    enum Part { case all, glow, orbit, ball }
+    var part: Part = .all
     var body: some View {
         ZStack {
-            Circle().fill(RadialGradient(colors: [.cyan.opacity(0.6), .purple.opacity(0.3), .clear], center: .center, startRadius: 4, endRadius: 90)).frame(width: 170, height: 170).blur(radius: 8)
-            Circle().trim(from: 0.04, to: 0.90)
-                .stroke(AngularGradient(colors: [.cyan, .purple, .cyan], center: .center),
-                        style: StrokeStyle(lineWidth: 6, lineCap: .round))
-                .frame(width: 140, height: 140)
-                .rotationEffect(.degrees(angle))
-            Image(systemName: "circle.hexagongrid").resizable().scaledToFit().frame(width: 140).foregroundStyle(.cyan.opacity(0.35)).rotationEffect(.degrees(angle))
-            Image(systemName: "soccerball").resizable().scaledToFit().frame(width: 74).foregroundStyle(.white).shadow(color: .cyan, radius: 18)
-                .rotation3DEffect(.degrees(angle), axis: (x: 0.3, y: 1, z: 0))
+            if part == .all || part == .glow {
+                Circle().fill(RadialGradient(colors: [.cyan.opacity(0.6), .purple.opacity(0.3), .clear], center: .center, startRadius: 4, endRadius: 90)).frame(width: 170, height: 170).blur(radius: 8)
+            }
+            if part == .all || part == .orbit {
+                Circle().trim(from: 0.04, to: 0.90)
+                    .stroke(AngularGradient(colors: [.cyan, .purple, .cyan], center: .center), style: StrokeStyle(lineWidth: 6, lineCap: .round))
+                    .frame(width: 140, height: 140).rotationEffect(.degrees(angle))
+                Image(systemName: "circle.hexagongrid").resizable().scaledToFit().frame(width: 140)
+                    .foregroundStyle(.cyan.opacity(0.35)).rotationEffect(.degrees(angle))
+            }
+            if part == .all || part == .ball {
+                Image(systemName: "soccerball").resizable().scaledToFit().frame(width: 74)
+                    .foregroundStyle(.white).shadow(color: .cyan, radius: 18)
+                    .rotation3DEffect(.degrees(angle), axis: (x: 0.3, y: 1, z: 0))
+            }
         }.frame(width: 170, height: 170).scaleEffect(size / 170)
             .frame(width: size, height: size)
     }
 }
 
 @MainActor enum AnalystTabArtwork {
-    static let image: UIImage = {
-        let renderer = ImageRenderer(content: AnalystEmblemFace(size: 30, angle: 0))
+    fileprivate static func render(_ part: AnalystEmblemFace.Part) -> UIImage {
+        let renderer = ImageRenderer(content: AnalystEmblemFace(size: 30, angle: 0, part: part))
         renderer.scale = 3
         return (renderer.uiImage ?? UIImage(systemName: "soccerball") ?? UIImage()).withRenderingMode(.alwaysOriginal)
-    }()
+    }
+    static let image = render(.all)
+    fileprivate static let layers = [render(.glow), render(.orbit), render(.ball)]
 }
 
-/// Installs a live copy of the exact hero emblem inside the native analyst tab
-/// button. iOS 26 snapshots custom `Tab` labels, so putting TimelineView directly
-/// in the label produces a static icon. This bridge leaves UITabBar, its Liquid
-/// Glass material, dimensions, ordering, text, hit testing and accessibility fully
-/// system-owned; it hides only the analyst button's placeholder UIImageView.
+/// Animate the original artwork in the compositor. A SwiftUI timeline nested in a native
+/// tab button can remain frozen when UIKit snapshots the bar or replaces its icon view.
+private final class RotatingTabBall: UIView {
+    private let artwork = AnalystTabArtwork.layers.map { image in
+        let layer = CALayer()
+        layer.contents = image.cgImage
+        layer.contentsGravity = .resizeAspect
+        layer.contentsScale = image.scale
+        return layer
+    }
+
+    init() {
+        super.init(frame: .zero)
+        isUserInteractionEnabled = false
+        accessibilityElementsHidden = true
+        for item in artwork { layer.addSublayer(item) }
+    }
+    required init?(coder: NSCoder) { return nil }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for item in artwork {
+            item.bounds = CGRect(origin: .zero, size: bounds.size)
+            item.position = CGPoint(x: bounds.midX, y: bounds.midY)
+        }
+        CATransaction.commit()
+    }
+    func setMoving(_ moving: Bool) {
+        guard moving else {
+            artwork.forEach { $0.removeAllAnimations() }
+            return
+        }
+        guard artwork[1].animation(forKey: "orbit") == nil else { return }
+        let orbit = CABasicAnimation(keyPath: "transform.rotation.z")
+        orbit.fromValue = 0
+        orbit.toValue = Double.pi * 2
+        orbit.duration = 14
+        orbit.repeatCount = .infinity
+        artwork[1].add(orbit, forKey: "orbit")
+
+        let ball = CAKeyframeAnimation(keyPath: "transform")
+        ball.values = (0...48).map { step in
+            NSValue(caTransform3D: CATransform3DMakeRotation(CGFloat(step) * .pi / 24, 0.3, 1, 0))
+        }
+        ball.duration = 14
+        ball.repeatCount = .infinity
+        artwork[2].add(ball, forKey: "ball")
+    }
+}
+
 struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
     let selection: AppTab
     @Environment(\.scenePhase) private var scenePhase
@@ -141,23 +198,18 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
     @MainActor final class Coordinator {
         private weak var analystButton: UIControl?
         private weak var placeholderImage: UIImageView?
-        private var host: UIHostingController<AnyView>?
+        private var overlay: RotatingTabBall?
         private var installTask: Task<Void, Never>?
         private var settleTask: Task<Void, Never>?
         private var lastSelection: AppTab?
         private var active = false
         private var reduced = false
 
-        private func emblem() -> AnyView {
-            AnyView(AnalystEmblem(size: 30, alwaysAnimate: true, tabSceneIsActive: active, tabReduceMotion: reduced)
-                .accessibilityHidden(true))
-        }
-
         func updateMotion(active: Bool, reduced: Bool) {
             guard self.active != active || self.reduced != reduced else { return }
             self.active = active
             self.reduced = reduced
-            host?.rootView = emblem()
+            overlay?.setMoving(active && !reduced)
         }
 
         func refresh(from probe: UIView, selection: AppTab) {
@@ -168,7 +220,7 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
             settleTask?.cancel()
             settleTask = Task { @MainActor [weak self, weak probe] in
                 // UIKit can replace the tab button or just its image during a
-                // selection transition. Keep the live host if both survive.
+                // selection transition. Keep the animated layers if both survive.
                 for delay in [150, 400, 700, 1000] {
                     do { try await Task.sleep(for: .milliseconds(delay)) } catch { return }
                     guard let self, let root = probe?.window else { return }
@@ -180,13 +232,11 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         func scheduleInstall(from probe: UIView) {
             guard let window = probe.window else { stop(); return }
             if let button = analystButton, let image = placeholderImage,
-               button.window === window, image.isDescendant(of: button), host?.view.superview === button { return }
-            if host != nil { removeInstalledEmblem() }
+               button.window === window, image.isDescendant(of: button), overlay?.superview === button { return }
+            if overlay != nil { removeInstalledEmblem() }
             guard installTask == nil else { return }
             installTask = Task { @MainActor [weak self, weak probe] in
-                // Do not construct a second hosting hierarchy or start its TimelineView
-                // while the launch compositor is fading. The system tab bar itself is
-                // already laid out; install its animated emblem after launch completes.
+                // Install after the launch compositor finishes fading.
                 defer { if !Task.isCancelled { self?.installTask = nil } }
                 await LaunchGate.wait()
                 guard !Task.isCancelled else { return }
@@ -203,10 +253,21 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         private func install(in root: UIView) -> Bool {
             guard let tabBar = root.firstDescendant(of: UITabBar.self) else { return false }
             let identifiers: Set<String> = ["المحلل", "Analyst", L.s("المحلل")]
-            let candidates = tabBar.allDescendants(of: UIControl.self).reversed().filter { control in
-                control.isVisible(in: tabBar) &&
+            let controls = tabBar.allDescendants(of: UIControl.self).reversed().filter { $0.isVisible(in: tabBar) }
+            var candidates = controls.filter { control in
                 [control.accessibilityLabel, control.accessibilityIdentifier].compactMap { $0 }
-                    .contains(where: identifiers.contains)
+                    .contains { identifiers.contains($0) }
+            }
+            if candidates.isEmpty, let items = tabBar.items,
+               let index = items.firstIndex(where: { identifiers.contains($0.title ?? "") }) {
+                let rtl = tabBar.effectiveUserInterfaceLayoutDirection == .rightToLeft
+                let slot = rtl ? items.count - 1 - index : index
+                let center = tabBar.bounds.width * (CGFloat(slot) + 0.5) / CGFloat(items.count)
+                candidates = controls.filter { control in
+                    let frame = control.convert(control.bounds, to: tabBar)
+                    return frame.minX <= center && frame.maxX >= center && frame.width < tabBar.bounds.width * 0.4
+                        && !control.allDescendants(of: UIImageView.self).isEmpty
+                }
             }
             let hitButton = candidates.first { control in
                 let center = CGPoint(x: control.bounds.midX, y: control.bounds.midY)
@@ -215,41 +276,36 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
             }
             guard let button = hitButton ?? candidates.first else { return false }
             let visibleImage = button.allDescendants(of: UIImageView.self).first { image in
-                if let overlay = host?.view, image.isDescendant(of: overlay) { return false }
+                if let overlay, image.isDescendant(of: overlay) { return false }
                 return image.isVisible(in: button)
             }
             if button === analystButton, let image = placeholderImage,
                image.isDescendant(of: button), image.superview?.isVisible(in: button) == true,
                visibleImage == nil || visibleImage === image,
-               let overlay = host?.view, overlay.superview === button {
+               let overlay, overlay.superview === button {
                 image.isHidden = true
                 if button.subviews.last !== overlay { button.bringSubviewToFront(overlay) }
                 return true
             }
             guard let imageView = visibleImage else { return false }
-            if host != nil { detachEmblem() }
+            if overlay != nil { detachEmblem() }
 
             // The visible ring occupies 140/170 of the artwork. At 30 points its
             // visible diameter is ~25 points, matching the native soccerball.
-            let controller = UIHostingController(rootView: emblem())
-            controller.view.backgroundColor = .clear
-            controller.view.isUserInteractionEnabled = false
-            controller.view.translatesAutoresizingMaskIntoConstraints = false
-            let parent = button.nearestViewController
-            parent?.addChild(controller)
-            button.addSubview(controller.view)
+            let ball = RotatingTabBall()
+            ball.translatesAutoresizingMaskIntoConstraints = false
+            button.addSubview(ball)
             NSLayoutConstraint.activate([
-                controller.view.widthAnchor.constraint(equalToConstant: 30),
-                controller.view.heightAnchor.constraint(equalToConstant: 30),
-                controller.view.centerXAnchor.constraint(equalTo: imageView.centerXAnchor),
-                controller.view.centerYAnchor.constraint(equalTo: imageView.centerYAnchor)
+                ball.widthAnchor.constraint(equalToConstant: 30),
+                ball.heightAnchor.constraint(equalToConstant: 30),
+                ball.centerXAnchor.constraint(equalTo: imageView.centerXAnchor),
+                ball.centerYAnchor.constraint(equalTo: imageView.centerYAnchor)
             ])
-            controller.didMove(toParent: parent)
             imageView.isHidden = true
-
             analystButton = button
             placeholderImage = imageView
-            host = controller
+            overlay = ball
+            ball.setMoving(active && !reduced)
             return true
         }
 
@@ -266,11 +322,10 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         }
 
         private func detachEmblem() {
-            host?.willMove(toParent: nil)
-            host?.view.removeFromSuperview()
-            host?.removeFromParent()
+            overlay?.setMoving(false)
+            overlay?.removeFromSuperview()
             placeholderImage?.isHidden = false
-            host = nil
+            overlay = nil
             analystButton = nil
             placeholderImage = nil
         }
@@ -287,15 +342,6 @@ private extension UIView {
             current = view.superview
         }
         return false
-    }
-
-    var nearestViewController: UIViewController? {
-        var responder: UIResponder? = self
-        while let current = responder {
-            if let controller = current as? UIViewController { return controller }
-            responder = current.next
-        }
-        return nil
     }
 
     func firstDescendant<T: UIView>(of type: T.Type) -> T? {

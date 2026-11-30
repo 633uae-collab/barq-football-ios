@@ -11,6 +11,23 @@ final class HomeFeedTests: XCTestCase {
     }
     func favs(_ ids: Int...) -> HomeFeed.Favorites { .init(teams: Set(ids.map { 100 + $0 })) }
 
+    func testStarredClubPagePrefersLiveThenItsNearestScheduledMatchAcrossCompetitions() {
+        let club = 529
+        func fixture(_ id: Int, _ minutes: Double, _ status: String, _ competition: Int) -> Fixture {
+            var match = fx(id, inMin: minutes, status: status, league: competition)
+            match.away.id = club
+            return match
+        }
+        let league = fixture(1, 4800, "NS", 140), cup = fixture(2, 2200, "NS", 2)
+        let live = fixture(3, -20, "2H", 1)
+        let postponed = fixture(4, 10, "PST", 140)
+        var finished = live
+        finished.status.short = "FT"
+        XCTAssertEqual(HomeFeed.clubFixture(club, in: [postponed, league, cup, live], now: now)?.id, live.id)
+        XCTAssertEqual(HomeFeed.clubFixture(club, in: [finished, live, league, cup], now: now)?.id, cup.id)
+        XCTAssertNil(HomeFeed.clubFixture(99999, in: [league, cup], now: now))
+    }
+
     func testSelectedFixturesMixCompetitionsWithoutDuplicatingOrTruncatingMatches() {
         let upcoming = (1...28).map { fx($0, inMin: Double($0), league: $0.isMultiple(of: 2) ? 39 : 2) }
         let live = fx(30, inMin: -45, status: "1H", league: 2)

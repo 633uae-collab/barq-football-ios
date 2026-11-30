@@ -4,6 +4,9 @@ import CryptoKit
 /// Cache only the extended competition calendars. Today's scoreboard has its own fast refresh.
 actor LeagueScheduleCache {
     static let shared = LeagueScheduleCache()
+    // Club and league IDs overlap at the provider. Keep their calendars in separate namespaces.
+    static let clubs = LeagueScheduleCache(directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("club-schedules-v1", isDirectory: true))
     static let lifetime: TimeInterval = 6 * 3600
     struct Entry: Codable {
         let savedAt: Date

@@ -1,95 +1,129 @@
 import SwiftUI
 
-/// Fixed height shared by every hero state so the top card never changes size.
-let heroHeight: CGFloat = 206
-
-/// TOP: favorite matches that are live or start within 60 min. One full-size match per page, swipe like iOS pages.
-/// Selection is keyed by fixture id, so a refresh never jumps back to the first match.
+/// A stable page per starred club, including clubs without a scheduled fixture.
 struct FavoritesHero: View {
     let matches: [Fixture]
     let lineupsReady: Set<Int>
     var clubs: [TeamRef] = []
-    var dataAvailable = true
+    var now = Date()
+    var refresh = 0
     var onAdd: () -> Void
+
     @State private var selected: Int?
+    @State private var calendars: [Int: [Fixture]] = [:]
+    @State private var failedClub: Int?
+    @State private var retry = 0
+
+    private var current: Int? { HomeFeed.keepSelection(selected, in: clubs.map(\.id)) }
+
+    private func game(_ id: Int) -> Fixture? {
+        HomeFeed.clubFixture(id, in: matches + (calendars[id] ?? []), now: now)
+    }
 
     var body: some View {
-        VStack(spacing: 6) {
-            if !clubs.isEmpty {
-                GeometryReader { rail in
-                    let gap: CGFloat = 10
-                    let count = CGFloat(clubs.count)
-                    let slot = max(76, (rail.size.width - (count - 1) * gap) / count)
-                    ScrollView(.horizontal) {
-                        HStack(spacing: gap) {
-                            ForEach(clubs) { club in
-                                let match = matches.first { $0.home.id == club.id || $0.away.id == club.id }
-                                NavigationLink(value: match.map { Route.match($0.id) } ?? Route.team(club.id)) {
-                                    RemoteImage(url: club.logo, size: 60)
-                                        .frame(width: slot, height: 68).contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(Text(verbatim: club.name))
-                                .accessibilityIdentifier("hero-club-\(club.id)")
-                            }
-                        }
-                        .frame(minWidth: rail.size.width)
-                    }
-                    .scrollIndicators(.hidden)
-                    .accessibilityIdentifier("hero-clubs")
-                }
-                .frame(height: 68)
-            }
-            if !dataAvailable {
-                Label("البث المباشر", systemImage: "dot.radiowaves.left.and.right")
-                    .frame(maxWidth: .infinity, minHeight: 36)
-            } else if matches.isEmpty {
+        VStack(spacing: 8) {
+            if clubs.isEmpty {
                 HeroEmpty(onAdd: onAdd)
             } else {
-                if !matches.contains(where: \.isLive) {
-                    Text("لا توجد مباريات مباشرة حالياً").font(.subheadline).foregroundStyle(.secondary)
+                HStack {
+                    Label("فرقي", systemImage: "star.fill").font(.headline)
+                    Spacer()
+                    if clubs.count > 1, let index = clubs.firstIndex(where: { $0.id == current }) {
+                        Text(verbatim: "\(index + 1) / \(clubs.count)").font(.caption.monospacedDigit())
+                            .foregroundStyle(.secondary).accessibilityIdentifier("club-page-position")
+                    }
+                    Button(action: onAdd) { Image(systemName: "star") }
+                        .buttonStyle(.glass).accessibilityLabel("اختيار الأندية").accessibilityIdentifier("hero-add")
                 }
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
-                        ForEach(matches) { f in
-                            FavoriteHeroCard(f: f, lineupsReady: lineupsReady.contains(f.id), hasPager: matches.count > 1)
-                                .overlay(alignment: .bottom) {
-                                    if matches.count > 1 { pager.padding(.bottom, 8) }
+                        ForEach(clubs) { club in
+                            VStack(spacing: 7) {
+                                NavigationLink(value: Route.team(club.id)) {
+                                    HStack {
+                                        RemoteImage(url: club.logo, size: 48)
+                                        Text(verbatim: club.name).font(.headline).lineLimit(2)
+                                        Spacer()
+                                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
+                                    }.contentShape(.rect)
                                 }
-                                .containerRelativeFrame(.horizontal)
-                                .id(f.id)
+                                .buttonStyle(.plain).accessibilityIdentifier("hero-club-\(club.id)")
+                                if let fixture = game(club.id) {
+                                    FavoriteHeroCard(f: fixture, lineupsReady: lineupsReady.contains(fixture.id))
+                                } else {
+                                    VStack(spacing: 8) {
+                                        if failedClub == club.id {
+                                            Text("تعذر تحديث جدول النادي").font(.subheadline)
+                                            Button("إعادة المحاولة") { retry += 1 }.buttonStyle(.glass)
+                                        } else if calendars[club.id] != nil {
+                                            Text("لا توجد مباراة قادمة معلنة").font(.subheadline)
+                                        } else {
+                                            ProgressView().controlSize(.small).accessibilityLabel("جدول النادي")
+                                        }
+                                    }.frame(maxHeight: .infinity)
+                                }
+                            }
+                            .containerRelativeFrame(.horizontal)
+                            .id(club.id)
                         }
                     }.scrollTargetLayout()
                 }
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $selected)
                 .scrollIndicators(.hidden)
-                .frame(height: heroHeight - 24)
+                .frame(height: 202)
                 .accessibilityIdentifier("home-hero")
-                .accessibilityValue(Text(verbatim: "\(selected ?? matches[0].id)"))
-
+                .accessibilityValue(Text(verbatim: current.map(String.init) ?? ""))
             }
         }
         .modifier(HeroBackground())
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("home-live-card")
-        .onAppear { selected = HomeFeed.keepSelection(selected, in: matches.map(\.id)) }
-        .onChange(of: matches.map(\.id)) { _, ids in selected = HomeFeed.keepSelection(selected, in: ids) }
-    }
-    var pager: some View {
-        HStack(spacing: 6) {
-            ForEach(matches) { f in
-                let on = f.id == (selected ?? matches.first?.id)
-                Button { withAnimation(.smooth) { selected = f.id } } label: {
-                    Capsule().fill(on ? Color.accentColor : Color.white.opacity(0.25))
-                        .frame(width: on ? 14 : 5, height: 5)
-                        .frame(minWidth: 24, minHeight: 24)
-                }.buttonStyle(.plain)
-                    .accessibilityLabel(Text(verbatim: "\(f.home.name) - \(f.away.name)"))
-            }
-        }.accessibilityIdentifier("hero-dots")
+        .onChange(of: clubs.map(\.id), initial: true) { _, ids in
+            if let selected, !ids.contains(selected) { self.selected = ids.first }
+            calendars = calendars.filter { ids.contains($0.key) }
+        }
+        .task(id: Request(club: current, day: HomeFeed.dayKey(from: now), refresh: refresh, retry: retry)) {
+            guard let id = current else { return }
+            await loadClub(id)
+        }
     }
 
+    private struct Request: Equatable {
+        let club: Int?
+        let day: String
+        let refresh: Int
+        let retry: Int
+    }
+
+    private func loadClub(_ id: Int) async {
+        let scope = LaunchHomePreparation.scope
+        let cache = LeagueScheduleCache.clubs
+        let entry = await cache.read(id, scope: scope, now: Date())
+        guard !Task.isCancelled else { return }
+        failedClub = nil
+        if let entry { calendars[id] = entry.fixtures }
+        if entry?.isFresh(at: Date()) == true || game(id)?.isLive == true { return }
+        do {
+            await LaunchGate.wait()
+            // Pages browsed in passing do not need a club-detail network request.
+            try await Task.sleep(for: .milliseconds(240))
+            let reply: ClubCalendar = try await API.shared.get("/api/team/\(id)", maxAge: 600, attempts: 1)
+            try Task.checkCancellation()
+            let fixtures = reply.next
+            calendars[id] = fixtures
+            if reply.stale == true { failedClub = id }
+            else { await cache.store(.init(savedAt: Date(), fixtures: fixtures), league: id, scope: scope) }
+        } catch {
+            guard !Task.isCancelled else { return }
+            failedClub = id
+        }
+    }
+
+    private struct ClubCalendar: Decodable {
+        let next: [Fixture]
+        let stale: Bool?
+    }
 }
 
 private struct HeroBackground: ViewModifier {
@@ -129,7 +163,6 @@ struct HeroEmpty: View {
 struct FavoriteHeroCard: View {
     let f: Fixture
     let lineupsReady: Bool
-    var hasPager = false
     var body: some View {
         VStack(spacing: 8) {
             NavigationLink(value: Route.match(f.id)) {
@@ -155,7 +188,7 @@ struct FavoriteHeroCard: View {
             .buttonStyle(.plain)
             .accessibilityIdentifier("hero-page-\(f.id)")
             Spacer(minLength: 0)
-            if !f.isLive {
+            if !f.isLive && HomeFeed.heroEligible(f, now: Date()) {
                 if lineupsReady {
                     NavigationLink(value: Route.match(f.id)) {
                         Label("عرض التشكيلة", systemImage: "sportscourt").font(.caption.bold())
@@ -168,8 +201,7 @@ struct FavoriteHeroCard: View {
                 }
             }
         }
-        .padding(.bottom, hasPager ? 24 : 0)
-        .frame(maxWidth: .infinity, minHeight: heroHeight - 24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
     func team(_ t: TeamRef) -> some View {
@@ -192,8 +224,12 @@ struct FavoriteHeroCard: View {
             VStack(spacing: 4) {
                 // Per-second countdown for users. Under UI tests (FOTIQ_UI_TEST=1) it ticks every 30 s: a 1 s re-render of the glass hero
                 // kept the app from ever going idle for XCUITest when a favourite kicked off within the hero window (same issue as LivePill).
-                LaunchPreparedCountdown(kickoff: f.kickoff)
-                Text("على البداية").font(.caption2).foregroundStyle(.secondary)
+                if f.status.short == "TBD" {
+                    Text("التوقيت غير مؤكد").font(.caption)
+                } else {
+                    LaunchPreparedCountdown(kickoff: f.kickoff)
+                    Text("على البداية").font(.caption2).foregroundStyle(.secondary)
+                }
                 KickoffLabel(date: f.kickoff)
                 Text("بتوقيت الإمارات").font(.caption2).foregroundStyle(.secondary)
             }
@@ -207,20 +243,23 @@ struct CompetitionMatchesCard: View {
     let language: String
 
     var body: some View {
-        GlassCard {
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    RemoteImage(url: group.league.logo ?? meta?.logo, fallback: "trophy", size: 26)
-                    Text(verbatim: HomeFeed.leagueName(group.league, meta: meta, language: language))
-                        .font(.headline)
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("schedule-league-\(group.id)")
-                ForEach(group.matches) { fixture in
-                    Divider()
-                    UpcomingRow(f: fixture)
-                }
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                RemoteImage(url: group.league.logo ?? meta?.logo, fallback: "trophy", size: 26)
+                Text(verbatim: HomeFeed.leagueName(group.league, meta: meta, language: language))
+                    .font(.headline)
             }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("schedule-league-\(group.id)")
+            ForEach(group.matches) { fixture in
+                Divider()
+                UpcomingRow(f: fixture)
+            }
+        }
+        .padding(14)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 22))
         }
     }
 }

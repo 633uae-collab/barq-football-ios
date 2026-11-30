@@ -34,6 +34,17 @@ enum HomeFeed {
         }
     }
 
+    /// The day scoreboard wins over older calendar entries with the same fixture ID.
+    static func clubFixture(_ club: Int, in fixtures: [Fixture], now: Date) -> Fixture? {
+        dedupe(fixtures).filter { fixture in
+            guard fixture.home.id == club || fixture.away.id == club else { return false }
+            return fixture.isLive || (notStarted.contains(fixture.status.short) && fixture.kickoff > now)
+        }.min { lhs, rhs in
+            if lhs.isLive != rhs.isLive { return lhs.isLive }
+            return (lhs.ts, lhs.id) < (rhs.ts, rhs.id)
+        }
+    }
+
     static func statusOrder(_ fixture: Fixture) -> Int {
         if fixture.isLive { return 0 }
         return notStarted.contains(fixture.status.short) ? 1 : 2
