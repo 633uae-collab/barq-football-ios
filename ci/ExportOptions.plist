@@ -7,5 +7,5 @@
 <key>teamID</key><string>TEAM_ID_PLACEHOLDER</string>
 <key>uploadSymbols</key><true/>
 <key>manageAppVersionAndBuildNumber</key><false/>
-<key>testFlightInternalTestingOnly</key><false/>
+<key>testFlightInternalTestingOnly</key><true/>
 </dict></plist>

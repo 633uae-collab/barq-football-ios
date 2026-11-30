@@ -38,7 +38,11 @@ struct LeaguesView: View {
         .navigationTitle("الدوريات")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(editFavs ? "تم" : "ترتيب", systemImage: editFavs ? "checkmark" : "arrow.up.arrow.down") { editFavs.toggle() } } }
         .task {
-            do { cat = try await API.shared.get("/api/catalog", maxAge: 3600) } catch { self.error = error.localizedDescription }
+            do {
+                let response: CatalogResponse = try await API.shared.get("/api/catalog", maxAge: 3600)
+                store.rememberCompetitions(response.leagues)
+                cat = response
+            } catch { self.error = error.localizedDescription }
         }
     }
 

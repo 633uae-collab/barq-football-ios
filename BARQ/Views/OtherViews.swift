@@ -211,7 +211,7 @@ struct FavoritesView: View {
                         HStack(spacing: 12) {
                             NavigationLink(value: Route.team(t.id)) {
                                 HStack(spacing: 12) {
-                                    RemoteImage(url: t.logo, size: 34).padding(8).glassEffect(.regular, in: .circle)
+                                    RemoteImage(url: t.logo, size: 34).padding(8)
                                     Text(t.name).font(.headline)
                                     Spacer()
                                 }
@@ -234,6 +234,7 @@ struct FavoritesView: View {
                     } header: { Label("مبارياتهم القادمة", systemImage: "clock") }
                 }
             }
+            Section { FavoriteCompetitionStrip().listRowBackground(Color.clear) }
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
@@ -444,7 +445,7 @@ struct NoteRow: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             ZStack(alignment: .bottomTrailing) {
-                if let logo { RemoteImage(url: logo, size: 30).frame(width: 38, height: 38).glassEffect(.regular, in: .circle) }
+                if let logo { RemoteImage(url: logo, size: 30).frame(width: 38, height: 38) }
                 else {
                     Image(systemName: i.symbol).font(.body.weight(.semibold)).foregroundStyle(NoteGrouping.tint(i.type))
                         .frame(width: 38, height: 38).glassEffect(.regular, in: .circle)

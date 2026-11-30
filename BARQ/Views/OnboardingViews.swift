@@ -450,6 +450,7 @@ struct ClubPickStep: View {
 
 /// Real leagues ("League") or cups/international competitions ("Cup") from the backend catalog.
 struct CompetitionPickStep: View {
+    @Environment(AppStore.self) private var store
     let kind: String
     @Binding var selected: Set<Int>
     @State private var items: [LeagueMeta] = []
@@ -510,6 +511,7 @@ struct CompetitionPickStep: View {
             do {
                 let c: CatalogResponse = try await API.shared.get("/api/catalog", maxAge: 3600, attempts: 1)
                 guard !Task.isCancelled else { return }
+                store.rememberCompetitions(c.leagues)
                 let refreshed = CompetitionOrder.sorted(c.leagues, kind: kind)
                 guard !refreshed.isEmpty else { throw APIError.badResponse }
                 items = refreshed

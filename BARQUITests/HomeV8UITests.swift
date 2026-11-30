@@ -85,20 +85,19 @@ final class HomeV8UITests: XCTestCase {
         }
     }
 
-    /// Test 9: stars card shown from real data, rotating every 5 s (or an honest empty message).
-    func testStarsRotate() {
+    func testMatchFootprintOpensDetailsOrShowsItsEmptyState() {
         let app = launch()
-        let card = el(app, "stars-card")
-        if !card.waitForExistence(timeout: 150) { dump(app, "stars"); XCTFail("stars card missing") ; return }
-        let pager = el(app, "stars-pager")
-        sleep(3)
-        if !pager.exists { XCTAssertTrue(el(app, "stars-empty").exists); print("HOMEV8 stars=empty"); return }
-        let n = ids(app, prefix: "star-player-").count
-        let v1 = pager.value as? String
-        sleep(6)
-        let v2 = pager.value as? String
-        print("HOMEV8 stars players>=\(n) v1=\(v1 ?? "") v2=\(v2 ?? "")")
-        if n > 1 { XCTAssertNotEqual(v1, v2, "auto-advance every 5 s") }
+        let card = el(app, "match-footprint")
+        for _ in 0..<4 where !card.isHittable { app.swipeUp() }
+        XCTAssertTrue(card.waitForExistence(timeout: 30))
+        let more = app.buttons["footprint-more"]
+        if more.exists {
+            XCTAssertLessThanOrEqual(ids(app, prefix: "footprint-player-").count, 3)
+            more.tap()
+            XCTAssertTrue(app.navigationBars["بصمة اللقاء"].waitForExistence(timeout: 5))
+        } else {
+            XCTAssertTrue(el(app, "footprint-empty").exists)
+        }
     }
 
     /// Test 10: upcoming cards sorted by kickoff, no duplicates; star toggles favorite.

@@ -16,6 +16,7 @@ struct MatchesView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 14) {
+                if filter == .live { FavoriteClubStrip() }
                 DayStrip(offset: $day, highlight: favDays)
                 Picker("الحالة", selection: $filter) {
                     ForEach(MatchFilter.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }

@@ -10,6 +10,16 @@ final class AppStore {
 
     var favTeams: [TeamRef] { didSet { save() } }
     var favLeagues: [Int] { didSet { save() } }
+    private(set) var competitionsByID: [Int: LeagueMeta]
+
+    func rememberCompetitions(_ values: [LeagueMeta]) {
+        var metadata = competitionsByID
+        for value in values { metadata[value.id] = value }
+        guard metadata != competitionsByID else { return }
+        competitionsByID = metadata
+        if let data = try? JSONEncoder().encode(metadata) { defaults.set(data, forKey: "competitionDirectory") }
+    }
+
     var savedMatches: [Int] { didSet { save() } }
     var homeSections: [String] { didSet { save() } }
     var mutedTeams: [Int] { didSet { save() } }
@@ -42,6 +52,9 @@ final class AppStore {
             return def
         }
         favTeams = ClubDirectory.unique(load("favTeams", [TeamRef]()))
+        let bundled = Dictionary(ClubDirectory.snapshot.competitions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let cached: [Int: LeagueMeta] = load("competitionDirectory", [:])
+        competitionsByID = bundled.merging(cached) { _, saved in saved }
         favLeagues = load("favLeagues", [])
         savedMatches = load("savedMatches", [])
         // v8 Home layout (favorites hero / FOTIQ STARS / upcoming): migrate once from the old section list.

@@ -2500,6 +2500,86 @@
           }
         }
       }
+    },
+    "بصمة اللقاء": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match Impact"
+          }
+        }
+      }
+    },
+    "عرض المزيد": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show more"
+          }
+        }
+      }
+    },
+    "دورياتي وبطولاتي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "My leagues and cups"
+          }
+        }
+      }
+    },
+    "اختر الدوريات والبطولات من المفضلة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose your favorite leagues and cups"
+          }
+        }
+      }
+    },
+    "تظهر بصمة اللاعبين عند توفر إحصائيات أو أحداث مؤكدة.": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player contributions appear when match statistics or events are available."
+          }
+        }
+      }
+    },
+    "تمريرات حاسمة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assists"
+          }
+        }
+      }
+    },
+    "تمريرة حاسمة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Assist"
+          }
+        }
+      }
+    },
+    "طرد": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent off"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

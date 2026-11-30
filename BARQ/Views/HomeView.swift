@@ -10,6 +10,7 @@ struct HomeView: View {
     @State private var editing = false
     @State private var tomorrow: [Fixture] = []
     @State private var stars: [StarPlayer]?
+    @State private var footprintDetail: MatchDetail?
     @State private var lineupsReady: Set<Int> = []
     @State private var now = Date()
     @State private var visible = false
@@ -32,7 +33,9 @@ struct HomeView: View {
             // Prepare visible native cards before reveal without constructing
             // every offscreen match row in the first layout transaction.
             LazyVStack(spacing: 14) {
+                FavoriteClubStrip()
                 feedContent
+                FavoriteCompetitionStrip()
             }
             .animation(.smooth(duration: 0.3), value: store.homeSections)
             .animation(.smooth(duration: 0.3), value: loaded)
@@ -82,6 +85,7 @@ struct HomeView: View {
                 if (visible && scenePhase == .active) || !loaded { await load() }
             }
         }
+        .task(id: footprintFixture?.id) { await loadFootprint() }
         .refreshable { await load() }
     }
 
@@ -106,7 +110,7 @@ struct HomeView: View {
                 FavoritesHero(matches: heroMatches, lineupsReady: lineupsReady) { adding = true }
             }
         case "stars":
-            if loaded { StarsCard(players: stars, active: visible && scenePhase == .active) }
+            MatchFootprintCard(fixture: footprintFixture, stats: stars ?? [], detail: footprintDetail)
         case "upcoming":
             if loaded {
                 SectionHeader(title: "المباريات القادمة", symbol: "calendar")
@@ -151,6 +155,17 @@ struct HomeView: View {
     }
     var heroMatches: [Fixture] { HomeFeed.hero(today + tomorrow, favorites: favorites, now: now) }
 
+    private var footprintFixture: Fixture? {
+        MatchFootprint.featured(today, favorites: favorites, stats: stars ?? [])
+    }
+
+    private func loadFootprint() async {
+        guard let fixture = footprintFixture else { footprintDetail = nil; return }
+        guard let detail: MatchDetail = try? await API.shared.get("/api/match/\(fixture.id)", maxAge: fixture.isLive ? 30 : 3600),
+              !Task.isCancelled, footprintFixture?.id == detail.match.id else { return }
+        footprintDetail = detail
+    }
+
     func load() async {
         do {
             async let a: FixturesResponse = API.shared.get("/api/fixtures?date=\(Fmt.day(0))", maxAge: 15)
@@ -168,6 +183,7 @@ struct HomeView: View {
             let feed = await c
             latestAI = feed?.insights.first
             if let s: StarsResponse = try? await API.shared.get("/api/stars", maxAge: 60) { stars = s.players } else if stars == nil { stars = [] }
+            if footprintDetail?.match.id == footprintFixture?.id, footprintFixture?.isLive == true { await loadFootprint() }
             // Official lineups for pre-match hero cards only (few requests, cached server-side).
             var ready = lineupsReady
             for f in heroMatches where !f.isLive && !ready.contains(f.id) {
@@ -346,7 +362,7 @@ struct ReorderSectionsSheet: View {
     static let names: [String: (LocalizedStringKey, String)] = [
         "carousel": ("المباريات المفضلة", "sparkles.rectangle.stack"), "ticker": ("مباشر الآن", "dot.radiowaves.left.and.right"),
         "ai": ("آخر تحليل AI", "brain.head.profile"), "favorites": ("فرقك اليوم", "star"), "today": ("مباريات اليوم", "soccerball"),
-        "stars": ("نجوم الملاعب", "star.circle"), "upcoming": ("المباريات القادمة", "calendar"),
+        "stars": ("بصمة اللقاء", "waveform.path.ecg"), "upcoming": ("المباريات القادمة", "calendar"),
     ]
     var body: some View {
         @Bindable var s = store

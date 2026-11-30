@@ -174,6 +174,18 @@ struct MatchDetail: Codable {
     var events: [MatchEvent]
     var lineups: [Lineup]
     var statistics: [TeamStats]
+    var players: [RatedTeam]?
+
+    struct RatedTeam: Codable {
+        var team: NamedRef?
+        var players: [RatedPlayer]?
+    }
+    struct RatedPlayer: Codable {
+        var id: Int?
+        var name: String?
+        var photo: String?
+        var rating: JSONValue?
+    }
 }
 
 struct Prediction: Codable {

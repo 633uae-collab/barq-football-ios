@@ -1,6 +1,18 @@
 import XCTest
 
 final class PremiumExperienceUITests: XCTestCase {
+    func testAnalystEmblemStaysInComposer() {
+        let app = XCUIApplication.fotiq()
+        app.launchArguments = ["-lang", "en", "-startTab", "ai", "-apiOverride", "https://127.0.0.1:9"]
+        app.launch()
+        let badge = app.descendants(matching: .any)["analyst-composer-emblem"].firstMatch
+        XCTAssertTrue(badge.waitForExistence(timeout: 30))
+        let send = app.buttons["analyst-send"]
+        XCTAssertTrue(send.exists)
+        XCTAssertLessThan(abs(badge.frame.midY - send.frame.midY), 12)
+        XCTAssertFalse(app.descendants(matching: .any)["analyst-welcome-logo"].firstMatch.exists)
+    }
+
     func testCoveredDestinationIsNotExposedToAccessibility() {
         continueAfterFailure = false
         let app = XCUIApplication.fotiq()

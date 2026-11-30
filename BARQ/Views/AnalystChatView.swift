@@ -16,7 +16,6 @@ struct AnalystChatView: View {
                 LazyVStack(alignment: .leading, spacing: 22) {
                     if archive.current.turns.isEmpty {
                         VStack(spacing: 16) {
-                            AnalystEmblem(size: 88).accessibilityIdentifier("analyst-welcome-logo")
                             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                                 Text(welcome?.displayText(at: timeline.date, english: en) ?? AnalystWelcome.fallback(english: en))
                                     .font(.title3.weight(.medium)).multilineTextAlignment(.center).accessibilityIdentifier("analyst-welcome")
@@ -80,10 +79,7 @@ struct AnalystChatView: View {
                 if archive.current.turns.isEmpty {
                     BrandHeading(symbol: "sparkles", title: "AI")
                 } else {
-                    HStack(spacing: 6) {
-                        AnalystEmblem(size: 28, alwaysAnimate: true)
-                        Text("FOTIQ AI").font(.headline)
-                    }
+                    Text("FOTIQ AI").font(.headline)
                 }
             }
             ToolbarItem(placement: .topBarLeading) {
@@ -116,7 +112,10 @@ struct AnalystChatView: View {
     private var composer: some View {
         VStack(spacing: 10) {
             if let error = archive.storageError { Text(error).font(.caption).foregroundStyle(.red) }
-            HStack(alignment: .bottom, spacing: 12) {
+            HStack(alignment: .center, spacing: 10) {
+                AnalystEmblem(size: 30, alwaysAnimate: true)
+                    .clipped().allowsHitTesting(false)
+                    .accessibilityIdentifier("analyst-composer-emblem")
                 TextField(en ? "Ask about football…" : "اكتب سؤالك عن كرة القدم…", text: $question, axis: .vertical)
                     .lineLimit(1...5).focused($writing).accessibilityIdentifier("analyst-question")
                     .onChange(of: question) { _, value in if value.count > 1000 { question = String(value.prefix(1000)) } }

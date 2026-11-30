@@ -10,6 +10,7 @@ struct MatchCenterView: View {
     let fixtureId: Int
     @Environment(AppStore.self) private var store
     @State private var d: MatchDetail?
+    @State private var footprintStats: [StarPlayer] = []
     @State private var error: String?
     @State private var tab: MCTab = .timeline
     @State private var msg: String?
@@ -45,7 +46,16 @@ struct MatchCenterView: View {
                     switch tab {
                     case .timeline: TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)
                     case .lineups: LineupSection(lineups: d.lineups)
-                    case .stats: StatsSection(stats: d.statistics)
+                    case .stats:
+                        MatchFootprintCard(fixture: d.match, stats: footprintStats, detail: d)
+                            .task(id: d.match.id) {
+                                guard d.match.isLive || d.match.isDone else { return }
+                                let day = String(d.match.date.prefix(10))
+                                guard day.count == 10, let response: StarsResponse = try? await API.shared.get("/api/stars?date=\(day)", maxAge: 90),
+                                      !Task.isCancelled else { return }
+                                footprintStats = response.players.filter { $0.fixture == d.match.id }
+                            }
+                        StatsSection(stats: d.statistics)
                     case .h2h: H2HSection(home: d.match.home.id, away: d.match.away.id)
                     case .predict: PredictionSection(fixtureId: d.match.id)
                     case .ai: MatchAISection(fixtureId: d.match.id, live: d.match.isLive)
