@@ -3,8 +3,14 @@ import XCTest
 /// Home v8 on the real backend (live API-SPORTS data). Branches honestly on what live data exists at test time.
 final class HomeV8UITests: XCTestCase {
     override func setUp() { continueAfterFailure = false }
-    func launch() -> XCUIApplication {
-        let app = XCUIApplication.fotiq(); app.launchArguments = ["-lang", "ar"]; app.launch()
+    func launch(leagues: [Int]? = nil) -> XCUIApplication {
+        let app = XCUIApplication.fotiq(); app.launchArguments = ["-lang", "ar"]
+        if let leagues {
+            let bytes = try! JSONEncoder().encode(leagues)
+            let hex = bytes.map { String(format: "%02x", $0) }.joined()
+            app.launchArguments += ["-favLeagues", "<\(hex)>"]
+        }
+        app.launch()
         XCTAssertTrue(app.navigationBars["FOTIQ"].waitForExistence(timeout: 30)); return app
     }
     func dump(_ app: XCUIApplication, _ tag: String) {
@@ -57,8 +63,8 @@ final class HomeV8UITests: XCTestCase {
         let add = el(app, "hero-add")
         guard add.exists else { print("HOMEV8 add-button not shown (hero has matches)"); return }
         add.tap()
-        let first = ids(app, prefix: "pick-match-").first
-        XCTAssertNotNil(first, "picker lists real matches")
+        let first = ids(app, prefix: "pick-team-").first
+        XCTAssertNotNil(first, "picker lists real clubs")
         guard let pick = first else { return }
         let id = pick.identifier
         pick.tap(); sleep(1)
@@ -70,7 +76,7 @@ final class HomeV8UITests: XCTestCase {
         if add2.waitForExistence(timeout: 30) {
             add2.tap()
             // Real fixtures may still be loading after relaunch (slow runner / tunnel re-resolve): wait for the list first.
-            _ = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pick-match-'")).firstMatch.waitForExistence(timeout: 180)
+            _ = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'pick-team-'")).firstMatch.waitForExistence(timeout: 180)
             XCTAssertTrue(el(app, id).waitForExistence(timeout: 10))
             XCTAssertEqual(el(app, id).value as? String, "on", "favorite persisted after relaunch")
             el(app, id).tap(); el(app, "pick-done").tap()
@@ -97,7 +103,7 @@ final class HomeV8UITests: XCTestCase {
 
     /// Test 10: upcoming cards sorted by kickoff, no duplicates; star toggles favorite.
     func testUpcomingSortedNoDuplicatesAndStar() {
-        let app = launch()
+        let app = launch(leagues: [39, 140, 135, 78, 61, 307, 301, 2])
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'upcoming-row-'"))
         if !rows.firstMatch.waitForExistence(timeout: 150) { dump(app, "upcoming"); XCTFail("upcoming list from real data"); return }
         let all = rows.allElementsBoundByIndex.map { ($0.identifier, Int(($0.value as? String) ?? "") ?? 0) }

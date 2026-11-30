@@ -33,7 +33,7 @@ struct LaunchHomeSnapshot: Codable {
         // Response order is not Home's display order. Prepare the actual hero,
         // first upcoming rows and first important fixtures, including star badges.
         let fixtures = HomeFeed.dedupe(Array(HomeFeed.hero(all, favorites: favorites, now: now).prefix(6))
-            + HomeFeed.upcoming(all, now: now, limit: 6)
+            + HomeFeed.upcoming(all, leagues: favorites.leagues, now: now, limit: 6)
             + Array(MatchSort.byImportance(today).prefix(6)))
         var addresses = fixtures.flatMap { [$0.home.logo, $0.away.logo, $0.league.logo] }
         addresses += (stars ?? []).prefix(3).flatMap { [$0.photo, $0.team.logo] }

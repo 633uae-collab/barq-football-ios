@@ -98,6 +98,22 @@ actor API {
             base = fixed; throw APIError.offline
         }
         try Self.validate(data, resp)
+        #if DEBUG && targetEnvironment(simulator)
+        if path.hasPrefix("/api/replay/"),
+           ProcessInfo.processInfo.environment["FOTIQ_CAPTURE_REPLAY"] == "1" {
+            // Keep the exact bytes delivered to this simulator before timeline merging.
+            let parts = path.split(separator: "/")
+            if parts.count == 4, let fixture = Int(parts[2]), let step = Int(parts[3]) {
+                let directory = FileManager.default.temporaryDirectory.appendingPathComponent("fotiq-replay")
+                do {
+                    try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+                    try data.write(to: directory.appendingPathComponent("\(fixture)-\(step).json"), options: .atomic)
+                } catch {
+                    Logger(subsystem: "ae.barq.transport", category: "replay").error("Could not save replay snapshot for step \(step, privacy: .public)")
+                }
+            }
+        }
+        #endif
         let v = try JSONDecoder().decode(T.self, from: data)
         if mem.count >= 128, let oldest = mem.min(by: { $0.value.0 < $1.value.0 })?.key { mem.removeValue(forKey: oldest) }
         mem[path] = (Date(), data)
@@ -138,8 +154,23 @@ actor API {
         }
         guard let http = response as? HTTPURLResponse else { throw APIError.offline }
         guard (200..<300).contains(http.statusCode) else {
-            let code = (try? JSONDecoder().decode(ServerError.self, from: data))?.error ?? "AI_UPSTREAM_UNAVAILABLE"
-            throw AnalystChatError(code: code, retryAfter: Int(http.value(forHTTPHeaderField: "Retry-After") ?? ""))
+            let code = (try? JSONDecoder().decode(ServerError.self, from: data))?.error
+            // Only known service codes may be included in CI diagnostics.
+            let reportedCode = code ?? "OTHER"
+            let diagnosticCode: String
+            switch reportedCode {
+            case "AI_FACT_CHECK_FAILED", "AI_INCOMPLETE_RESPONSE", "AI_FREE_QUOTA_REACHED",
+                 "AI_UPSTREAM_UNAVAILABLE", "AI_EVIDENCE_TOO_LARGE", "AI_AUTH_FAILED",
+                 "AI_BUSY", "PLAN_LIMIT", "LOCAL_REQUEST_BUDGET", "AI_CHAT_DISABLED",
+                 "UPSTREAM_BUSY", "UPSTREAM_TIMEOUT", "UPSTREAM_UNAVAILABLE", "UPSTREAM_INVALID_JSON",
+                 "UPSTREAM_INVALID_RESPONSE", "UPSTREAM_REJECTED_REQUEST", "UPSTREAM_RESPONSE_TOO_LARGE",
+                 "API_AUTH_FAILED", "API_KEY_NOT_CONFIGURED", "INTERNAL_ERROR":
+                diagnosticCode = reportedCode
+            default:
+                diagnosticCode = "OTHER"
+            }
+            Logger(subsystem: "ae.barq.transport", category: "analyst").error("POST HTTP status=\(http.statusCode, privacy: .public) code=\(diagnosticCode, privacy: .public)")
+            throw AnalystChatError(code: code ?? "AI_UPSTREAM_UNAVAILABLE", retryAfter: Int(http.value(forHTTPHeaderField: "Retry-After") ?? ""))
         }
         let reply = try JSONDecoder().decode(AnalystReply.self, from: data)
         guard !reply.answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,

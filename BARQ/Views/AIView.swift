@@ -109,7 +109,6 @@ struct AIView: View {
             .screenBackground()
             .navigationTitle("FOTIQ AI")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .principal) { BrandHeading(symbol: "sparkles", title: "AI") } }
             .barqDestinations()
     }
 }

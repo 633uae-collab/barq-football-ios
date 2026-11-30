@@ -2,7 +2,20 @@
 const { historicalKnowledge } = require('./knowledge');
 const { prepareEvidence } = require('./analyst-evidence');
 // Entity aliases resolve identifiers only; every football fact comes from a fresh provider response.
-const aliases = [[529, /barcelona|برشلونة|برشلونه/i], [541, /real madrid|ريال مدريد/i], [40, /liverpool|ليفربول/i], [50, /manchester city|مانشستر سيتي/i]];
+const aliases = [
+  [529, /\b(?:barcelona|bar[cç]a)\b|برشلون[ةه]|برشا/i],
+  [541, /\breal madrid\b|ريال مدريد/i], [40, /\bliverpool\b|ليفربول/i],
+  [50, /\b(?:manchester|man) city\b|مان(?:شستر)? سيتي/i],
+  [33, /\b(?:manchester|man) (?:united|utd)\b|مان(?:شستر)? يونايتد/i],
+  [42, /\barsenal\b|[أا]رسنال/i], [49, /\bchelsea\b|تشيلسي/i],
+  [85, /\bpsg\b|\bparis saint[ -]germain\b|باريس سان جيرمان/i]
+];
+function fixturePeriod(question) {
+  if (/\b(?:upcoming|next (?:match|game|fixture))\b|قادم|الجاية|الجايه|الجاي|الياي/i.test(question)) return 'upcoming';
+  if (/\blive\b|مباشر/i.test(question)) return 'live';
+  if (/\b(?:last|latest|previous) (?:match|game|fixture|five|5)\b|[آا]خر (?:مبارا|مباري|خمس|٥|5)|المبارا[ةه] (?:الماضي|السابق)/i.test(question)) return 'recent';
+  return null;
+}
 // Provider player fields are overloaded. Give the model semantic names and keep
 // assists separate from key passes. API-Football's per-fixture `passes.accuracy`
 // values are retained as provider values but are not labelled as percentages.
@@ -76,30 +89,33 @@ async function collectEvidence(provider, question, context = {}, history = []) {
       'Player passing.keyPasses are chances created, not assists. passing.accuracyProviderValue has no verified unit and must not be printed as a percentage.'] };
   const namedTeams = aliases.filter(([, re]) => re.test(question)).map(([id]) => id);
   const namesPlayer = /\bhaaland\b|هالاند/i.test(question);
-  const changesTopic = namesPlayer || namedTeams.length > 0 || /\blive\b|مباشر|premier league|الدوري الإنجليزي|الدوري الانجليزي/i.test(question);
+  const premierLeague = /premier league|الدوري ال[إا]نجليزي/i.test(question);
+  const explicitPeriod = fixturePeriod(question);
+  const genericLive = explicitPeriod === 'live' && /\b(?:a|any) live (?:game|fixture|match)\b|مباراة مباشرة/.test(question.toLowerCase());
+  const newSubject = namesPlayer || namedTeams.length > 0 || premierLeague || genericLive;
   const previousQuestion = [...history].reverse().find(m => m.role === 'user')?.content || '';
-  const routingQuestion = changesTopic ? question : question + ' ' + previousQuestion;
-  const teamIds = namesPlayer ? [] : namedTeams.length ? namedTeams : context.teamIds || [];
-
-  // Identity alias only; profile and every statistic are still retrieved fresh.
-  const namedPlayerIds = namesPlayer ? [1100] : [];
-  const playerIds = namedPlayerIds.length ? namedPlayerIds : context.playerIds || [];
-  const seasonComparison = teamIds.length === 2 && /season|الموسم/i.test(question);
+  const routingQuestion = newSubject || explicitPeriod ? question : question + ' ' + previousQuestion;
+  const period = explicitPeriod ?? (newSubject ? null : fixturePeriod(previousQuestion));
+  const previous = newSubject ? {} : context;
+  const teamIds = namedTeams.length ? namedTeams : previous.teamIds || [];
+  const playerIds = namesPlayer ? [1100] : previous.playerIds || [];
+  const seasonComparison = teamIds.length === 2 && /season|الموسم/i.test(routingQuestion);
   if (seasonComparison) {
     evidence.seasonOnlyComparison = true;
     evidence.limitations.push('Season-only comparison: no individual match results supplied. Do not invent scorelines or reconstruct season totals from recent fixtures.');
   }
-  const upcoming = /upcoming|next match|قادمة|القادمة|قادمه/i.test(routingQuestion);
-  const live = /\blive\b|مباشر/i.test(routingQuestion);
-  const lastFive = /last five|last 5|آخر خمس|اخر خمس|آخر 5/i.test(routingQuestion);
-  let fixtureId = changesTopic ? undefined : context.fixtureId;
+  const upcoming = period === 'upcoming';
+  const live = period === 'live' && !playerIds.length;
+  const lastFive = /last five|last 5|آخر خمس|اخر خمس|[آا]خر [٥5]/i.test(routingQuestion);
+  let fixtureId = newSubject || explicitPeriod ? undefined : context.fixtureId;
   if (!fixtureId && live) {
     const matches = await load('/fixtures', { live: 'all' });
-    fixtureId = matches[0]?.fixture?.id;
-    evidence.selection = 'First currently live fixture returned by API-Football; not a user-selected match.';
-    if (!fixtureId) missing.push('No live match was returned.');
+    const fixture = matches.find(f => teamIds.every(id => f.teams?.home?.id === id || f.teams?.away?.id === id));
+    fixtureId = fixture?.fixture?.id;
+    if (fixtureId) evidence.selection = teamIds.length ? 'Live fixture matching the requested club(s).' : 'First currently live fixture returned by API-Football; not a user-selected match.';
+    else missing.push(teamIds.length ? 'No live match returned for the requested club(s).' : 'No live match was returned.');
   }
-  if (teamIds.length) {
+  if (teamIds.length && !live) {
     evidence.clubs = [];
     for (const team of teamIds) {
       const fixtures = seasonComparison ? [] : await load('/fixtures', { team, [upcoming ? 'next' : 'last']: upcoming ? 1 : 5 });
@@ -163,12 +179,13 @@ async function collectEvidence(provider, question, context = {}, history = []) {
   if (fixtureId) {
     const f = (await load('/fixtures', { id: fixtureId }))[0];
     if (f) {
-      Object.assign(evidence, prepareEvidence(f, sources.at(-1).fetchedAt));
+      const detail = prepareEvidence(f, sources.at(-1).fetchedAt);
+      Object.assign(evidence, detail, { limitations: [...evidence.limitations, ...detail.limitations] });
       evidence.players = (f.players || []).map(t => ({ team: t.team?.name,
         players: (t.players || []).slice(0, 18).map(playerStats) }));
     } else missing.push('Requested fixture was not found.');
   }
-  if (/premier league|الدوري الإنجليزي|الدوري الانجليزي/i.test(question)) {
+  if (premierLeague) {
     const league = (await load('/leagues', { id: 39, current: 'true' }))[0];
     const season = league?.seasons?.find(s => s.current)?.year;
     if (season) {

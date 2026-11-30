@@ -69,6 +69,35 @@ final class PremiumExperienceUITests: XCTestCase {
         XCTAssertNotEqual(firstTab, secondTab, "The compact analyst emblem must keep rotating in the native tab bar")
         XCTAssertEqual(app.tabBars.buttons.count, 5, "The emblem must not change the approved tab-bar layout")
     }
+    func testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication.fotiq()
+        app.launchArguments = ["-lang", "en", "-apiOverride", "https://127.0.0.1:9"]
+        app.launch()
+        defer { app.terminate() }
+
+        let bar = app.tabBars.firstMatch
+        let analyst = bar.buttons["Analyst"]
+        XCTAssertTrue(analyst.waitForExistence(timeout: 30))
+        analyst.tap()
+        XCTAssertTrue(app.buttons["analyst-new-chat"].waitForExistence(timeout: 10))
+        let frames = URL(fileURLWithPath: "/tmp/fotiq-launch-shots", isDirectory: true)
+        try FileManager.default.createDirectory(at: frames, withIntermediateDirectories: true)
+        func verifyMotion(_ context: String) throws {
+            sleep(2)
+            let first = analyst.screenshot().pngRepresentation
+            try first.write(to: frames.appendingPathComponent("analyst-en-\(context)-first.png"))
+            sleep(2)
+            let second = analyst.screenshot().pngRepresentation
+            try second.write(to: frames.appendingPathComponent("analyst-en-\(context)-second.png"))
+            XCTAssertNotEqual(first, second, "The native Analyst emblem must rotate: \(context)")
+        }
+        try verifyMotion("selected")
+        bar.buttons["Favorites"].tap()
+        try verifyMotion("unselected")
+        XCTAssertEqual(bar.buttons.count, 5)
+    }
+
     func testBackgroundResumeDoesNotRestartLaunchOrOnboarding() throws {
         continueAfterFailure = false
         let app = XCUIApplication.fotiq()

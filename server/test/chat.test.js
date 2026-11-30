@@ -279,3 +279,40 @@ test('last-five evidence excludes season cups and labels descending match chrono
   assert.ok(evidence.missing.some(x=>x.includes('Only 2 appearances')));
   assert.equal(p.lastFiveAppearances[0].player.statistics[0].scoring.assists,null);
 });
+
+test('a named club live question selects its own match or reports no live match', async () => {
+  const live = [
+    { fixture: { id: 21 }, teams: { home: { id: 42 }, away: { id: 49 } } },
+    { fixture: { id: 22 }, teams: { home: { id: 50 }, away: { id: 529 } } },
+  ];
+  const paths = [];
+  const provider = { load: async path => {
+    paths.push(path);
+    return { fetchedAt: 1000, data: path === '/fixtures?live=all' ? live : live.filter(f => path === '/fixtures?id=' + f.fixture.id) };
+  }};
+  const selected = await collectEvidence(provider, 'حلل مباراة برشلونة المباشرة', { playerIds: [1100] });
+  assert.deepEqual(paths, ['/fixtures?live=all', '/fixtures?id=22']);
+  assert.equal(selected.fixtureId, 22);
+  assert.equal(selected.followUpContext.playerIds, undefined);
+  paths.length = 0;
+  const absent = await collectEvidence(provider, 'Is Real Madrid live?');
+  assert.deepEqual(paths, ['/fixtures?live=all']);
+  assert.equal(absent.fixtureId, undefined);
+  assert.ok(absent.missing.length);
+});
+
+test('a next-game follow-up resolves a new fixture for the same club in English and Gulf Arabic', async () => {
+  for (const question of ['وش تتوقع لمباراتهم الياية؟', 'What about their next game?']) {
+    const paths = [];
+    const next = { fixture: { id: 42 }, teams: { home: { id: 529 }, away: { id: 541 } } };
+    const provider = { load: async path => {
+      paths.push(path);
+      return { fetchedAt: 1000, data: ['/fixtures?team=529&next=1', '/fixtures?id=42'].includes(path) ? [next] : [] };
+    }};
+    const result = await collectEvidence(provider, question, { fixtureId: 11, teamIds: [529] }, [{ role: 'user', content: 'Analyze Barcelona live' }]);
+    assert.equal(result.followUpContext.fixtureId, 42);
+    assert.deepEqual(result.followUpContext.teamIds, [529]);
+    assert.ok(!paths.includes('/fixtures?id=11') && !paths.includes('/fixtures?live=all'));
+    assert.ok(paths.includes('/fixtures?team=541&last=5'));
+  }
+});

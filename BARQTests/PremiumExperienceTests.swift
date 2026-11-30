@@ -14,7 +14,7 @@ final class PremiumExperienceTests: XCTestCase {
         let star = StarPlayer(id: 1, name: "Player", photo: "photo", team: TeamRef(id: 999, name: "Team", logo: "badge"),
                               fixture: 30, goals: 0, assists: 0)
         let snapshot = LaunchHomeSnapshot(scope: "test", savedAt: now, today: fixtures, tomorrow: [], stars: [star], lineupsReady: [])
-        let addresses = snapshot.visibleImageAddresses(favorites: .init(matches: [30]), now: now)
+        let addresses = snapshot.visibleImageAddresses(favorites: .init(teams: [30]), now: now)
         XCTAssertTrue(addresses.contains("home-30"))
         XCTAssertTrue(addresses.contains("away-30"))
         XCTAssertTrue(addresses.contains("photo"))

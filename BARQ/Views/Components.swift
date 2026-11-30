@@ -85,16 +85,11 @@ struct RemoteImage: View {
     var size: CGFloat = 32
     var circle = false
     var waitForLaunch = true
-    var fallbackName: String? = nil
     @Environment(\.launchPreparedImages) private var prepared
     @State private var loaded: (address: String, image: UIImage)?
     var body: some View {
         Group {
             if let image = prepared[url ?? ""] ?? (loaded?.address == url ? loaded?.image : nil) { Image(uiImage: image).resizable().scaledToFit().transition(.opacity) }
-            else if let fallbackName {
-                let initials = fallbackName.split(whereSeparator: { $0.isWhitespace }).prefix(3).compactMap(\.first)
-                Text(verbatim: String(initials)).font(.footnote.bold()).foregroundStyle(.black.opacity(0.8))
-            }
             else { Image(systemName: fallback).resizable().scaledToFit().foregroundStyle(.secondary).padding(size * 0.18) }
         }
         .frame(width: size, height: size)
@@ -176,6 +171,28 @@ struct LivePill: View {
     }
 }
 
+struct KickoffLabel: View {
+    let date: Date
+    var body: some View {
+        Text(verbatim: "\(HomeFeed.uaeDate(date)) · \(HomeFeed.uaeTime(date))")
+            .font(.caption2.monospacedDigit())
+            .multilineTextAlignment(.center)
+            .foregroundStyle(.secondary)
+    }
+}
+
+struct FavoriteCompetitionsLink: View {
+    var body: some View {
+        NavigationLink(value: Route.leagues) {
+            Label("دورياتي وبطولاتي فقط", systemImage: "star.fill")
+                .font(.caption.weight(.semibold))
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 struct StatusBadge: View {
     let f: Fixture
     var body: some View {
@@ -223,6 +240,7 @@ struct LoadState<T, C: View>: View {
 /// Match row card with long-press quick preview + actions (contextMenu with preview).
 struct MatchRow: View {
     let f: Fixture
+    var showKickoff = false
     @Environment(AppStore.self) private var store
     @State private var toast: String?
     var body: some View {
@@ -233,6 +251,7 @@ struct MatchRow: View {
                     if f.isUpcoming { Text(Fmt.time(f.kickoff)).font(.headline).monospacedDigit() }
                     else { FixtureScore(f: f).font(.title3.bold()).monospacedDigit() }
                     StatusBadge(f: f)
+                    if showKickoff { KickoffLabel(date: f.kickoff) }
                 }.frame(width: 92)
                 teamCol(f.away)
             }

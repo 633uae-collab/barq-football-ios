@@ -57,8 +57,15 @@ final class LiveTimelineUITests: XCTestCase {
     }
 
     func testReplayRealSnapshots() throws {
-        guard let id = env["REPLAY_ID"], let steps = Int(env["REPLAY_STEPS"] ?? "") else { throw XCTSkip("no replay id") }
-        let app = XCUIApplication.fotiq(); app.launchArguments = ["-screen", "match", "-id", id, "-replay", "YES"]; app.launch()
+        guard let id = env["REPLAY_ID"] else { throw XCTSkip("no replay id") }
+        guard let fixture = Int(id), fixture > 0,
+              let steps = Int(env["REPLAY_STEPS"] ?? ""), steps > 0 else {
+            return XCTFail("Timeline replay requires a recorded fixture with snapshots")
+        }
+        let app = XCUIApplication.fotiq()
+        app.launchEnvironment["FOTIQ_CAPTURE_REPLAY"] = "1"
+        app.launchArguments = ["-screen", "match", "-id", id, "-replay", "YES"]
+        app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["tl-m-kickoff"].waitForExistence(timeout: 40))
         var prev = keys(app), log: [String] = []
         save("replay-start")
@@ -90,6 +97,9 @@ final class LiveTimelineUITests: XCTestCase {
 
     func testLiveMatchObservation() throws {
         guard let id = env["LIVE_ID"] else { throw XCTSkip("no live match right now") }
+        guard let fixture = Int(id), fixture > 0 else {
+            return XCTFail("Live observation requires a real fixture in the first or second half before minute 80")
+        }
         let minutes = Int(env["LIVE_MINUTES"] ?? "8") ?? 8
         let app = XCUIApplication.fotiq(); app.launchArguments = ["-screen", "match", "-id", id]; app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["tl-m-kickoff"].waitForExistence(timeout: 40))

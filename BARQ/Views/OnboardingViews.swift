@@ -76,6 +76,7 @@ enum Onboarding {
     }
     static func loadDraft(_ d: UserDefaults = .standard) -> Draft {
         guard let data = d.data(forKey: draftKey), var draft = try? JSONDecoder().decode(Draft.self, from: data) else { return Draft() }
+        draft.clubs = ClubDirectory.unique(draft.clubs)
         draft.step = !draft.clubs.isEmpty && (0...2).contains(draft.step) ? draft.step : 0
         return draft
     }
@@ -96,9 +97,9 @@ enum Onboarding {
         for k in [doneKey, "onboardingCinematicSeen", draftKey, "favTeams", "favLeagues", "favTeams.backup", "favLeagues.backup", PreferencesOutbox.key] { d.removeObject(forKey: k) }
     }
     /// Clubs are merged into favorites (keeps any existing ones, no duplicates).
-    /// Leagues + cups replace the default league list only when the user picked at least one; skipping keeps defaults.
+    /// Leagues + cups replace the default league list when the user makes a selection; skipping preserves existing favorites.
     static func apply(clubs: [TeamRef], leagues: [Int], cups: [Int], to store: AppStore) {
-        var teams = store.favTeams
+        var teams = ClubDirectory.unique(store.favTeams)
         for c in clubs where !teams.contains(where: { $0.id == c.id }) { teams.append(TeamRef(id: c.id, name: c.name, logo: c.logo)) }
         store.favTeams = teams
         var picked: [Int] = []
@@ -247,6 +248,7 @@ struct OnboardingView: View {
     /// Editing must not show league/cup ticks until ids are split by catalog type.
     /// Copying every favorite into both sets made unchecking a league a no-op (the cup set still held it).
     @State private var compsReady = false
+    @State private var finishing = false
 
     init(editing: Bool = false, onDone: @escaping () -> Void) {
         self.editing = editing
@@ -263,14 +265,23 @@ struct OnboardingView: View {
         Onboarding.saveDraft(.init(step: step, clubs: clubs, leagues: leagues, cups: cups))
     }
 
+    // Save in the same interaction, rather than waiting for a later SwiftUI
+    // update that may never arrive if the app immediately closes.
+    private func persist<Value>(_ binding: Binding<Value>) -> Binding<Value> {
+        Binding(get: { binding.wrappedValue }, set: { value in
+            binding.wrappedValue = value
+            persistDraft()
+        })
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             header.onAppear { SplashDiag.log.notice("ONB appear +\(Int(Date().timeIntervalSince(SplashDiag.processStart) * 1000), privacy: .public)ms") }
             Group {
                 switch step {
-                case 0: ClubPickStep(selected: $clubs)
-                case 1: CompetitionPickStep(kind: "League", selected: $leagues)
-                default: CompetitionPickStep(kind: "Cup", selected: $cups)
+                case 0: ClubPickStep(selected: persist($clubs))
+                case 1: CompetitionPickStep(kind: "League", selected: persist($leagues))
+                default: CompetitionPickStep(kind: "Cup", selected: persist($cups))
                 }
             }
             .frame(maxHeight: .infinity)
@@ -279,10 +290,6 @@ struct OnboardingView: View {
         }
         .background(Color("LaunchBackground").ignoresSafeArea())
         .background(LinearGradient(colors: [Color("BrandGreen").opacity(0.18), .clear], startPoint: .top, endPoint: .center).ignoresSafeArea())
-        .onChange(of: step) { persistDraft() }
-        .onChange(of: clubs) { persistDraft() }
-        .onChange(of: leagues) { persistDraft() }
-        .onChange(of: cups) { persistDraft() }
         .onAppear {
             guard editing else { return }
             clubs = store.favTeams
@@ -304,7 +311,7 @@ struct OnboardingView: View {
         VStack(spacing: 10) {
             HStack(spacing: 8) {
                 if step > 0 {
-                    Button { withAnimation(.snappy) { step -= 1 } } label: { Image(systemName: "chevron.backward") }
+                    Button { withAnimation(.snappy) { step -= 1 }; persistDraft() } label: { Image(systemName: "chevron.backward") }
                         .buttonStyle(.glass).accessibilityIdentifier("ob-back")
                 }
                 Spacer()
@@ -324,12 +331,13 @@ struct OnboardingView: View {
     }
 
     var footer: some View {
-        HStack(spacing: 12) {
+        let displayedStep = step
+        return HStack(spacing: 12) {
             Group {
-                Button { advance() } label: { Text("تخطي").frame(maxWidth: .infinity) }
+                Button { advance(from: displayedStep) } label: { Text("تخطي").frame(maxWidth: .infinity) }
                     .buttonStyle(.glass).controlSize(.large).disabled((editing && !compsReady) || (!editing && step == 0)).accessibilityIdentifier("ob-skip")
             }
-            Button { advance() } label: {
+            Button { advance(from: displayedStep) } label: {
                 HStack(spacing: 8) {
                     Image(systemName: step == 2 ? "checkmark" : "chevron.left")
                     Text(step == 2 ? "ابدأ الآن" : "التالي")
@@ -343,16 +351,17 @@ struct OnboardingView: View {
         .padding()
     }
 
-    func advance() {
-        guard editing || !clubs.isEmpty else { return }
-        if step < 2 { withAnimation(.snappy) { step += 1 }; return }
+    func advance(from displayedStep: Int) {
+        guard !finishing, displayedStep == step, editing || !clubs.isEmpty else { return }
+        if step < 2 { withAnimation(.snappy) { step += 1 }; persistDraft(); return }
         finish()
     }
     func finish() {
-        guard editing || !clubs.isEmpty else { return }
+        guard !finishing, editing || !clubs.isEmpty else { return }
+        finishing = true
         // Skip on a step = no choices from it; selections made then skipped are still honored only if made before skip.
         if editing {
-            store.favTeams = clubs.map { TeamRef(id: $0.id, name: $0.name, logo: $0.logo) }
+            store.favTeams = ClubDirectory.unique(clubs).map { TeamRef(id: $0.id, name: $0.name, logo: $0.logo) }
             store.favLeagues = Onboarding.orderedEdit(previous: store.favLeagues, leagues: leagues, cups: cups)
         } else {
             Onboarding.apply(clubs: clubs, leagues: Array(leagues), cups: Array(cups), to: store)
@@ -375,12 +384,9 @@ struct ClubPickStep: View {
     private var term: String { q.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var shown: [TeamRef] {
-        if !term.isEmpty {
-            let local = ClubDirectory.matching(model.popular + selected, query: term)
-            return ClubDirectory.unique(local + (model.resultsTerm == term ? model.results : []))
-        }
         // Changing the star must not move the tile under the user's finger.
-        return ClubDirectory.unique(model.popular + selected)
+        ClubDirectory.pickerResults(popular: model.popular, selected: selected,
+            online: model.resultsTerm == term ? model.results : [], term: term)
     }
 
     var body: some View {
@@ -405,9 +411,9 @@ struct ClubPickStep: View {
                 GlassEffectContainer(spacing: 12) {
                     LazyVGrid(columns: cols, spacing: 12) {
                         ForEach(shown) { t in
-                            PickTile(id: "ob-club-\(t.id)", name: t.name, logo: t.logo, on: selected.contains { $0.id == t.id }, showsCrestBackdrop: false) {
+                            PickTile(id: "ob-club-\(t.id)", name: t.name, logo: t.logo, on: selected.contains { $0.id == t.id }) {
                                 searchFocused = false
-                                if let i = selected.firstIndex(where: { $0.id == t.id }) { selected.remove(at: i) } else { selected.append(t) }
+                                if selected.contains(where: { $0.id == t.id }) { selected.removeAll { $0.id == t.id } } else { selected.append(t) }
                             }
                             .equatable()
                         }
@@ -481,7 +487,7 @@ struct CompetitionPickStep: View {
                 LazyVGrid(columns: cols, spacing: 12) {
                     ForEach(shown) { l in
                         let ar = (UserDefaults.standard.string(forKey: "lang") ?? "ar") != "en"
-                        PickTile(id: "ob-comp-\(l.id)", name: ar ? l.displayName : l.name, logo: l.logo, on: selected.contains(l.id), showsCrestBackdrop: kind != "League") {
+                        PickTile(id: "ob-comp-\(l.id)", name: ar ? l.displayName : l.name, logo: l.logo, on: selected.contains(l.id)) {
                             if selected.contains(l.id) { selected.remove(l.id) } else { selected.insert(l.id) }
                         }
                     }
@@ -518,24 +524,18 @@ struct CompetitionPickStep: View {
 
 struct PickTile: View, Equatable {
     static func == (a: PickTile, b: PickTile) -> Bool {
-        a.id == b.id && a.on == b.on && a.name == b.name && a.logo == b.logo && a.showsCrestBackdrop == b.showsCrestBackdrop
+        a.id == b.id && a.on == b.on && a.name == b.name && a.logo == b.logo
     }
     let id: String
     let name: String
     let logo: String?
     let on: Bool
-    var showsCrestBackdrop = true
     var toggle: () -> Void
     var body: some View {
         Button { if !on { Haptics.favoriteAdded() }; toggle() } label: {
             VStack(spacing: 8) {
-                RemoteImage(url: logo, size: 44, fallbackName: showsCrestBackdrop ? name : nil)
+                RemoteImage(url: logo, size: 44)
                     .frame(width: 52, height: 52)
-                    .background {
-                        if showsCrestBackdrop {
-                            Circle().fill(Color(red: 0.54, green: 0.58, blue: 0.63))
-                        }
-                    }
                 Text(name).font(.footnote.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center).frame(height: 34)
                 Image(systemName: on ? "star.fill" : "star").font(.title3)
                     .foregroundStyle(on ? Color("BrandGreen") : .secondary)
@@ -578,8 +578,7 @@ struct LaunchFlow<Content: View>: View {
         if onboarded {
             LaunchHomePreparation.snapshot = await LaunchHomeCache.shared.restore(scope: LaunchHomePreparation.scope)
             if let snapshot = LaunchHomePreparation.snapshot {
-                let favorites = HomeFeed.Favorites(matches: Set(store.savedMatches),
-                    teams: Set(store.favTeams.map(\.id)), leagues: Set(store.favLeagues))
+                let favorites = store.matchFavorites
                 let addresses = snapshot.visibleImageAddresses(favorites: favorites, now: Date())
                 LaunchHomePreparation.images = await LaunchHomeCache.shared.prepareCachedImages(addresses)
             }
