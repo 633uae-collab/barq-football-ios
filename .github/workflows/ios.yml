@@ -95,7 +95,7 @@ jobs:
         timeout-minutes: 50
         run: |
           set -o pipefail
-          xcrun simctl spawn "$UDID" log stream --style compact --predicate 'subsystem == "ae.barq.splash"' > ui-app-timing.log 2>&1 &
+          xcrun simctl spawn "$UDID" log stream --style compact --predicate 'subsystem == "ae.barq.splash" OR subsystem == "ae.barq.transport"' > ui-app-timing.log 2>&1 &
           LGP=$!
           xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "id=$UDID" -derivedDataPath dd FOTIQ_API_BASE="$FOTIQ_API_BASE" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test -resultBundlePath ui.xcresult -skip-testing:BARQUITests/LiveTimelineUITests -skip-testing:BARQUITests/HomeReviewUITests 2>&1 | tee uitest.log | grep -E "Test Case|CHAT_RESULT|HOMEV8|Executed|TEST (SUCCEEDED|FAILED)|error:" || true
           mkdir -p shots/onboarding; cp /tmp/onb-*.png shots/onboarding/ || true
@@ -127,8 +127,8 @@ jobs:
           API=$(node ci/resolve-api-base.mjs) || exit 1
           H="X-Pinggy-No-Screen: 1"
           get() { for i in 1 2 3 4; do API=$(node ci/resolve-api-base.mjs) || return 1; curl -sf -m 90 -H "$H" "$API$1" -o "$2" && return 0; sleep 15; done; return 1; }
-          get /api/fixtures fx.json || echo '{"fixtures":[]}' > fx.json
-          get /api/replay rp.json || echo '[]' > rp.json
+          get /api/fixtures fx.json || { echo "::error::Could not retrieve fixtures for live observation"; exit 1; }
+          get /api/replay rp.json || { echo "::error::Could not retrieve recorded replay list"; exit 1; }
           LIVE=$(python3 -c "
           import json;f=[x for x in json.load(open('fx.json'))['fixtures'] if x['status']['short'] in('1H','2H') and (x['status']['elapsed'] or 0)<80]
           f.sort(key=lambda x:-(x.get('imp') or 0)); print(f[0]['id'] if f else '')")

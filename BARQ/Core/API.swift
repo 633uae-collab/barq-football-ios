@@ -138,8 +138,20 @@ actor API {
         }
         guard let http = response as? HTTPURLResponse else { throw APIError.offline }
         guard (200..<300).contains(http.statusCode) else {
-            let code = (try? JSONDecoder().decode(ServerError.self, from: data))?.error ?? "AI_UPSTREAM_UNAVAILABLE"
-            throw AnalystChatError(code: code, retryAfter: Int(http.value(forHTTPHeaderField: "Retry-After") ?? ""))
+            let code = (try? JSONDecoder().decode(ServerError.self, from: data))?.error
+            // Only known service codes may be included in CI diagnostics.
+            let reportedCode = code ?? "OTHER"
+            let diagnosticCode: String
+            switch reportedCode {
+            case "AI_FACT_CHECK_FAILED", "AI_INCOMPLETE_RESPONSE", "AI_FREE_QUOTA_REACHED",
+                 "AI_UPSTREAM_UNAVAILABLE", "AI_EVIDENCE_TOO_LARGE", "AI_AUTH_FAILED",
+                 "AI_BUSY", "PLAN_LIMIT", "LOCAL_REQUEST_BUDGET", "AI_CHAT_DISABLED":
+                diagnosticCode = reportedCode
+            default:
+                diagnosticCode = "OTHER"
+            }
+            Logger(subsystem: "ae.barq.transport", category: "analyst").error("POST HTTP status=\(http.statusCode, privacy: .public) code=\(diagnosticCode, privacy: .public)")
+            throw AnalystChatError(code: code ?? "AI_UPSTREAM_UNAVAILABLE", retryAfter: Int(http.value(forHTTPHeaderField: "Retry-After") ?? ""))
         }
         let reply = try JSONDecoder().decode(AnalystReply.self, from: data)
         guard !reply.answer.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
