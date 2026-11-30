@@ -213,7 +213,7 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         }
 
         func refresh(from probe: UIView, selection: AppTab) {
-            let changed = lastSelection != nil && lastSelection != selection
+            let changed = lastSelection != selection
             lastSelection = selection
             scheduleInstall(from: probe)
             guard changed else { return }
@@ -232,7 +232,7 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         func scheduleInstall(from probe: UIView) {
             guard let window = probe.window else { stop(); return }
             if let button = analystButton, let image = placeholderImage,
-               button.window === window, image.isDescendant(of: button), overlay?.superview === button { return }
+               button.window === window, image.isDescendant(of: button), overlay?.superview is UITabBar { return }
             if overlay != nil { removeInstalledEmblem() }
             guard installTask == nil else { return }
             installTask = Task { @MainActor [weak self, weak probe] in
@@ -251,7 +251,7 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
         }
 
         private func install(in root: UIView) -> Bool {
-            guard let tabBar = root.firstDescendant(of: UITabBar.self) else { return false }
+            guard let tabBar = root.allDescendants(of: UITabBar.self).last(where: { $0.isVisible(in: root) }) else { return false }
             let identifiers: Set<String> = ["المحلل", "Analyst", L.s("المحلل")]
             let controls = tabBar.allDescendants(of: UIControl.self).reversed().filter { $0.isVisible(in: tabBar) }
             var candidates = controls.filter { control in
@@ -279,28 +279,25 @@ struct AnalystTabBarEmblemInstaller: UIViewRepresentable {
                 if let overlay, image.isDescendant(of: overlay) { return false }
                 return image.isVisible(in: button)
             }
-            if button === analystButton, let image = placeholderImage,
-               image.isDescendant(of: button), image.superview?.isVisible(in: button) == true,
-               visibleImage == nil || visibleImage === image,
-               let overlay, overlay.superview === button {
-                image.isHidden = true
-                if button.subviews.last !== overlay { button.bringSubviewToFront(overlay) }
-                return true
+            let previous = placeholderImage.flatMap { image in
+                image.isDescendant(of: button) && image.superview?.isVisible(in: button) == true ? image : nil
             }
-            guard let imageView = visibleImage else { return false }
-            if overlay != nil { detachEmblem() }
-
-            // The visible ring occupies 140/170 of the artwork. At 30 points its
-            // visible diameter is ~25 points, matching the native soccerball.
-            let ball = RotatingTabBall()
-            ball.translatesAutoresizingMaskIntoConstraints = false
-            button.addSubview(ball)
-            NSLayoutConstraint.activate([
-                ball.widthAnchor.constraint(equalToConstant: 30),
-                ball.heightAnchor.constraint(equalToConstant: 30),
-                ball.centerXAnchor.constraint(equalTo: imageView.centerXAnchor),
-                ball.centerYAnchor.constraint(equalTo: imageView.centerYAnchor)
-            ])
+            guard let imageView = visibleImage ?? previous else { return false }
+            let center = imageView.convert(CGPoint(x: imageView.bounds.midX, y: imageView.bounds.midY), to: tabBar)
+            guard tabBar.bounds.contains(center) else { return false }
+            // The selected item can be rendered by a separate Liquid Glass lens.
+            // Place the moving art above both native representations, aligned to the
+            // actual icon. The tab bar still owns selection, labels and touch handling.
+            let ball = overlay ?? RotatingTabBall()
+            if ball.superview !== tabBar {
+                ball.removeFromSuperview()
+                tabBar.addSubview(ball)
+                ball.layer.zPosition = 10
+            }
+            if placeholderImage !== imageView { placeholderImage?.isHidden = false }
+            ball.bounds = CGRect(x: 0, y: 0, width: 30, height: 30)
+            ball.center = center
+            tabBar.bringSubviewToFront(ball)
             imageView.isHidden = true
             analystButton = button
             placeholderImage = imageView
@@ -342,14 +339,6 @@ private extension UIView {
             current = view.superview
         }
         return false
-    }
-
-    func firstDescendant<T: UIView>(of type: T.Type) -> T? {
-        if let match = self as? T { return match }
-        for child in subviews {
-            if let match = child.firstDescendant(of: type) { return match }
-        }
-        return nil
     }
 
     func allDescendants<T: UIView>(of type: T.Type) -> [T] {

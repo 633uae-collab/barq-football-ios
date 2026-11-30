@@ -129,6 +129,18 @@ final class PremiumExperienceUITests: XCTestCase {
             sleep(2)
             let second = analyst.screenshot().pngRepresentation
             try second.write(to: frames.appendingPathComponent("analyst-en-\(context)-second.png"))
+            if first == second {
+                for (label, data) in [("first", first), ("second", second)] {
+                    let frame = XCTAttachment(data: data, uniformTypeIdentifier: "public.png")
+                    frame.name = "Analyst-\(context)-\(label)"
+                    frame.lifetime = .keepAlways
+                    add(frame)
+                }
+                let screen = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+                screen.name = "Analyst tab layout-\(context)"
+                screen.lifetime = .keepAlways
+                add(screen)
+            }
             XCTAssertNotEqual(first, second, "The native Analyst emblem must rotate: \(context)")
         }
         try verifyMotion("selected")
