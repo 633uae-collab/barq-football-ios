@@ -2,6 +2,10 @@ name: FOTIQ internal iPhone archive 135.2
 on:
   push:
     branches: [codex/fotiq-internal-135-2]
+    paths-ignore:
+      - 'ci/internal-preview.mjs'
+      - '.github/workflows/fotiq-internal-preview.yml'
+      - '.github/workflows/fotiq-internal-archive.yml'
 permissions:
   contents: read
 concurrency:
