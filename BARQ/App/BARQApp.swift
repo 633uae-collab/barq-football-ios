@@ -36,6 +36,7 @@ struct BARQApp: App {
 enum AppTab: Hashable { case home, matches, ai, news, favorites, search }
 
 struct RootView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(AppStore.self) private var store
     @State private var tab: AppTab = .home
     @State private var deepLink = DeepLink.shared
@@ -65,11 +66,15 @@ struct RootView: View {
         }
         .task {
             await LaunchGate.wait()
-            poller.start(store: store)
             // Launch arguments used by CI screenshots: -startTab matches|ai|favorites|search, -openMatch <id>
             let d = UserDefaults.standard
             switch d.string(forKey: "startTab") { case "matches": tab = .matches; case "ai": tab = .ai; case "favorites": tab = .favorites; case "search": tab = .search; case "news": tab = .home; default: break }
             let m = d.integer(forKey: "openMatch"); if m > 0 { deepLink.fixtureId = m }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            await LaunchGate.wait()
+            await poller.observe(store: store)
         }
         .onOpenURL { url in
             if url.host == "match", let id = Int(url.lastPathComponent) { deepLink.fixtureId = id }
@@ -83,27 +88,24 @@ struct IdBox: Identifiable { var id: Int }
 /// Closed-app delivery = APNs from backend (see backend-addons/push.js).
 @Observable final class InsightPoller {
     private var seen = Set<Int>()
-    private var task: Task<Void, Never>?
-    func start(store: AppStore) {
-        guard task == nil else { return }
-        task = Task { @MainActor in
-            var first = true
-            while !Task.isCancelled {
-                if let feed: FeedResponse = try? await API.shared.get("/api/feed", maxAge: 300) {
-                    store.notifications = feed.insights
-                    let favNames = Set(store.favTeams.map(\.name))
-                    let mutedNames = Set(store.favTeams.filter { store.mutedTeams.contains($0.id) }.map(\.name))
-                    let saved = Set(store.savedMatches)
-                    for i in feed.insights where !seen.contains(i.id) {
-                        seen.insert(i.id)
-                        if !first && Notifier.allowed(i, density: store.alertDensity, favoriteNames: favNames, mutedNames: mutedNames, fixtureSaved: saved.contains(i.fixture)) {
-                            Notifier.post(i); store.unread += 1
-                        }
+    private var initialized = false
+    @MainActor func observe(store: AppStore) async {
+        while !Task.isCancelled {
+            if let feed: FeedResponse = try? await API.shared.get("/api/feed", maxAge: 300) {
+                guard !Task.isCancelled else { return }
+                store.notifications = feed.insights
+                let favNames = Set(store.favTeams.map(\.name))
+                let mutedNames = Set(store.favTeams.filter { store.mutedTeams.contains($0.id) }.map(\.name))
+                let saved = Set(store.savedMatches)
+                for i in feed.insights where !seen.contains(i.id) {
+                    seen.insert(i.id)
+                    if initialized && Notifier.allowed(i, density: store.alertDensity, favoriteNames: favNames, mutedNames: mutedNames, fixtureSaved: saved.contains(i.fixture)) {
+                        Notifier.post(i); store.unread += 1
                     }
-                    first = false
                 }
-                try? await Task.sleep(for: .seconds(300))
+                initialized = true
             }
+            do { try await Task.sleep(for: .seconds(300)) } catch { return }
         }
     }
 }
@@ -121,8 +123,8 @@ struct ScreenRouter: View {
     var body: some View {
         if let screen = d.string(forKey: "screen") {
             NavigationStack { harness(screen).barqDestinations() }
+                .task { await poller.observe(store: store) }
                 .task {
-                    poller.start(store: store)
                     let fav = d.integer(forKey: "qaFavTeam")
                     if fav > 0, store.favTeams.isEmpty, let t: TeamResponse = try? await API.shared.get("/api/team/\(fav)"), let i = t.team {
                         store.favTeams = [TeamRef(id: i.id, name: i.name, logo: i.logo, winner: nil)]

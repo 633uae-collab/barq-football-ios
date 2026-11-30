@@ -219,6 +219,7 @@ struct UpcomingRow: View {
                 .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
             }
             .buttonStyle(.plain)
+            .accessibilityLabel(Text(verbatim: "\(f.home.name) × \(f.away.name) · \(statusLabel) · \(resultLabel)"))
             .accessibilityIdentifier("upcoming-row-\(f.id)")
             .accessibilityValue(Text(verbatim: "\(f.ts)"))
             Button { withAnimation(.snappy) { store.toggleSaved(f.id) } } label: {
@@ -231,6 +232,18 @@ struct UpcomingRow: View {
             .accessibilityValue(Text(verbatim: starred ? "on" : "off"))
             .accessibilityIdentifier("upcoming-star-\(f.id)")
         }
+    }
+    private var resultLabel: String {
+        if f.isLive || f.isDone {
+            return "\(f.goals.home.map(String.init) ?? "–") - \(f.goals.away.map(String.init) ?? "–")"
+        }
+        return HomeFeed.uaeTime(f.kickoff)
+    }
+    private var statusLabel: String {
+        if f.isLive { return L.s("مباشر") }
+        if HomeFeed.notStarted.contains(f.status.short) { return L.s("القادمة") }
+        if f.isDone { return L.s("انتهت") }
+        return f.status.long ?? L.s("حالة المباراة")
     }
     func teamCol(_ t: TeamRef) -> some View {
         VStack(spacing: 6) {

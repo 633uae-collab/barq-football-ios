@@ -126,6 +126,7 @@ final class FOTIQPersistenceUITests: XCTestCase {
         }
         sleep(1)
         let edited = order(app)
+        XCTAssertEqual(edited.prefix(2), ["reorder-row-carousel", "reorder-row-upcoming"])
         print("REORDER start=\(start) edited=\(edited)")
         let shot = XCTAttachment(screenshot: app.screenshot()); shot.name = "v7-reorder"; shot.lifetime = .keepAlways; add(shot); try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: "/tmp/v7-reorder.png"))
         app.buttons["تم"].firstMatch.tap()
@@ -135,7 +136,7 @@ final class FOTIQPersistenceUITests: XCTestCase {
         XCTAssertEqual(order(app), edited, "order not persisted after relaunch")
         app.buttons["reorder-reset"].firstMatch.tap()
         sleep(1)
-        XCTAssertEqual(order(app), ["reorder-row-carousel", "reorder-row-stars", "reorder-row-upcoming"])
+        XCTAssertEqual(order(app), ["reorder-row-carousel", "reorder-row-upcoming", "reorder-row-stars"])
         app.buttons["تم"].firstMatch.tap()
     }
     func testNotificationFilters() {

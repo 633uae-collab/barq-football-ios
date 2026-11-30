@@ -95,7 +95,7 @@ final class ClubPickerModel {
             } catch let failure as APIError {
                 // A disconnected or rate-limited service cannot supply the remaining leagues.
                 switch failure {
-                case .offline, .temporary, .server("PLAN_LIMIT"): break leagues
+                case .offline, .temporary, .dailyBudget, .server("PLAN_LIMIT"): break leagues
                 default: continue
                 }
             } catch { continue }

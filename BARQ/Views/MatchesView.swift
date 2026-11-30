@@ -93,18 +93,19 @@ enum FavoriteDays {
             list.contains { teams.contains($0.home.id) || teams.contains($0.away.id) } ? offset : nil
         })
     }
-    private struct Page { var offset: Int; var fixtures: [Fixture] }
     static func load(teams: Set<Int>) async -> Set<Int> {
         guard !teams.isEmpty else { return [] }
         var bag: [Int: [Fixture]] = [:]
-        await withTaskGroup(of: Page?.self) { group in
-            for offset in window {
-                group.addTask {
-                    guard let r: FixturesResponse = try? await API.shared.get("/api/fixtures?date=\(Fmt.day(offset))", maxAge: 900) else { return nil }
-                    return Page(offset: offset, fixtures: r.fixtures)
-                }
-            }
-            for await item in group { if let item { bag[item.offset] = item.fixtures } }
+        // Reuse the same daily pages as Home and stop prefetching when the provider is unavailable.
+        let start = Date()
+        for offset in window {
+            guard !Task.isCancelled else { break }
+            do {
+                let date = Fmt.day(offset, from: start)
+                let page: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(date)",
+                    maxAge: offset == 0 ? 60 : 21600, attempts: 1)
+                bag[offset] = page.fixtures
+            } catch { break }
         }
         return offsets(in: bag, teams: teams)
     }

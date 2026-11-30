@@ -9,6 +9,9 @@ struct HomeView: View {
     @State private var loaded = false
     @State private var editing = false
     @State private var tomorrow: [Fixture] = []
+    @State private var additionalDays: [[Fixture]] = []
+    @State private var loadingMore = false
+    @State private var moreError: String?
     @State private var stars: [StarPlayer]?
     @State private var footprintDetail: MatchDetail?
     @State private var lineupsReady: Set<Int> = []
@@ -101,12 +104,22 @@ struct HomeView: View {
                 Label("اختر الدوريات والبطولات من المفضلة", systemImage: "trophy")
             }.buttonStyle(.glass)
         } else if loaded {
-            let list = HomeFeed.selectedFixtures(today + tomorrow, leagues: favorites.leagues)
+            let list = HomeFeed.selectedFixtures(today + tomorrow + additionalDays.flatMap { $0 }, leagues: favorites.leagues)
             if list.isEmpty && error == nil {
-                Text("لا توجد مباريات للدوريات والبطولات المختارة اليوم أو غداً")
+                Text("لا توجد مباريات لاختياراتك في الأيام المعروضة")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             ForEach(list) { UpcomingRow(f: $0) }
+            if let moreError {
+                Text(verbatim: moreError).font(.footnote).foregroundStyle(.secondary)
+            }
+            Button {
+                Task { await loadNextDay() }
+            } label: {
+                if loadingMore { ProgressView() }
+                else if moreError != nil { Label("إعادة المحاولة", systemImage: "arrow.clockwise") }
+                else { Label("عرض مباريات اليوم التالي", systemImage: "calendar.badge.plus") }
+            }.buttonStyle(.glass).disabled(loadingMore)
         } else if error == nil {
             ProgressView("جاري تحميل المباريات")
         }
@@ -164,13 +177,31 @@ struct HomeView: View {
         footprintDetail = detail
     }
 
+    private func loadNextDay() async {
+        guard !loadingMore, let dayLoaded, dayLoaded == Fmt.day(0) else { return }
+        loadingMore = true
+        defer { loadingMore = false }
+        let date = Fmt.day(additionalDays.count + 2)
+        do {
+            let result: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(date)", maxAge: 1800)
+            guard dayLoaded == self.dayLoaded, dayLoaded == Fmt.day(0), !Task.isCancelled else { return }
+            additionalDays.append(result.fixtures)
+            moreError = nil
+        } catch { moreError = loadMessage(error) }
+    }
+
+    private func loadMessage(_ error: Error) -> String {
+        if case APIError.dailyBudget = error { return error.localizedDescription }
+        return L.s("ما قدرنا نحمّل المباريات. تحقق من اتصالك وجرّب مرة ثانية.")
+    }
+
     func load() async {
         guard !loading else { return }
         loading = true
         defer { loading = false }
         let day = Fmt.day(0)
         if let dayLoaded, dayLoaded != day {
-            today = []; tomorrow = []; loaded = false; lineupsReady = []; stars = nil; footprintDetail = nil
+            today = []; tomorrow = []; additionalDays = []; moreError = nil; loaded = false; lineupsReady = []; stars = nil; footprintDetail = nil
         }
         if !loaded, let saved = await LaunchHomeCache.shared.savedFixtures(scope: LaunchHomePreparation.scope) {
             today = saved.today; tomorrow = saved.tomorrow
@@ -202,10 +233,8 @@ struct HomeView: View {
             saveLaunchSnapshot()
         } catch is CancellationError {
             return
-        } catch APIError.dailyBudget {
-            self.error = L.s("اكتمل حد تحديث المباريات اليوم. يتجدد عند الساعة ٤ صباحاً بتوقيت الإمارات.")
         } catch {
-            self.error = L.s("ما قدرنا نحمّل المباريات. تحقق من اتصالك وجرّب مرة ثانية.")
+            self.error = loadMessage(error)
         }
     }
 
@@ -388,6 +417,7 @@ struct ReorderSectionsSheet: View {
                     let movable = store.homeSections.filter { !fixed.contains($0) }
                     ForEach(fixed, id: \.self) { k in
                         Label(Self.names[k]?.0 ?? "", systemImage: Self.names[k]?.1 ?? "square")
+                            .accessibilityIdentifier("reorder-row-\(k)")
                     }
                     ForEach(movable, id: \.self) { k in
                         Label(Self.names[k]?.0 ?? "", systemImage: Self.names[k]?.1 ?? "square")

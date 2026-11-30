@@ -11,6 +11,17 @@ final class HomeFeedTests: XCTestCase {
     }
     func favs(_ ids: Int...) -> HomeFeed.Favorites { .init(teams: Set(ids.map { 100 + $0 })) }
 
+    func testSelectedFixturesMixCompetitionsWithoutDuplicatingOrTruncatingMatches() {
+        let upcoming = (1...28).map { fx($0, inMin: Double($0), league: $0.isMultiple(of: 2) ? 39 : 2) }
+        let live = fx(30, inMin: -45, status: "1H", league: 2)
+        let finished = fx(31, inMin: -120, status: "FT", league: 39)
+        let other = fx(32, inMin: -24, status: "1H", league: 61)
+        let source = [other, finished] + upcoming.reversed() + [live, upcoming[0]]
+        XCTAssertEqual(HomeFeed.selectedFixtures(source, leagues: [2, 39]).map(\.id),
+                       [30] + Array(1...28) + [31])
+        XCTAssertTrue(HomeFeed.selectedFixtures(source, leagues: []).isEmpty)
+    }
+
     // (1) favorite more than 1 h away is not in the top card
     func test01_FavoriteMoreThanHourAwayNotInHero() {
         XCTAssertTrue(HomeFeed.hero([fx(1, inMin: 61)], favorites: favs(1), now: now).isEmpty)

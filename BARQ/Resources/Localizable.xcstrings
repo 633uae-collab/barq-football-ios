@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "عرض مباريات اليوم التالي": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show matches for the next day"
+          }
+        }
+      }
+    },
     "مباريات دورياتي وبطولاتي": {
       "localizations": {
         "en": {
@@ -11,12 +21,12 @@
         }
       }
     },
-    "لا توجد مباريات للدوريات والبطولات المختارة اليوم أو غداً": {
+    "لا توجد مباريات لاختياراتك في الأيام المعروضة": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "No matches in your selected competitions today or tomorrow."
+            "value": "No matches in your selected competitions on the days shown."
           }
         }
       }

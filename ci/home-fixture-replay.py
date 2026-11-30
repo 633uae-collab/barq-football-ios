@@ -15,6 +15,12 @@ by_id = {item["match"]["id"]: item for item in details}
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
+        if url.path == "/quota/api/fixtures":
+            self.send_response(429)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(b'{"error":"LOCAL_REQUEST_BUDGET"}')
+            return
         if url.path == "/api/fixtures":
             day = parse_qs(url.query)["date"][0]
             body = {"date": day, "fixtures": [item["match"] for item in details], "stale": False}

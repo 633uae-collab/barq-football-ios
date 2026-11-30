@@ -1,6 +1,19 @@
 import XCTest
 
 final class HomeLayoutUITests: XCTestCase {
+    func testArabicQuotaMessageAndRetryKeepTheOriginalLiveCardOnScreen() {
+        let app = XCUIApplication.fotiq()
+        app.launchArguments = ["-lang", "ar", "-apiOverride", "https://127.0.0.1:8443/quota"]
+        app.launch()
+        let retry = app.buttons["home-retry"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 35), app.debugDescription)
+        XCTAssertTrue(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "٤ صباحاً")).firstMatch.exists)
+        XCTAssertFalse(app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "LOCAL_REQUEST_BUDGET")).firstMatch.exists)
+        XCTAssertTrue(app.descendants(matching: .any)["home-live-card"].firstMatch.exists)
+        retry.tap()
+        XCTAssertTrue(retry.exists)
+    }
+
     func testHomeContainsScrollableClubsSelectedFixturesAndFiveNativeTabs() throws {
         continueAfterFailure = false
         let app = XCUIApplication.fotiq()
@@ -45,5 +58,11 @@ final class HomeLayoutUITests: XCTestCase {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = "Verified home layout"; attachment.lifetime = .keepAlways
         add(attachment)
+        first.tap()
+        XCTAssertTrue(app.navigationBars.buttons.firstMatch.waitForExistence(timeout: 10))
+        XCTAssertFalse(first.isHittable)
+        app.navigationBars.buttons.firstMatch.tap()
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+
     }
 }

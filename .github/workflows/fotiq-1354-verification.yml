@@ -52,6 +52,20 @@ jobs:
           python3 ci/home-fixture-replay.py "$dir/local.pem" "$dir/key.pem" >qa/replay.log 2>&1 &
           trap 'kill $! || true' EXIT
           xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "id=$UDID" -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath qa/Home.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test -only-testing:BARQUITests/HomeLayoutUITests -only-testing:BARQUITests/P0OfflineOnboardingUITests -only-testing:BARQUITests/PremiumExperienceUITests/testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs >qa/ui.log 2>&1 || { tail -100 qa/ui.log; exit 1; }
+      - name: Export the verified Home screenshot
+        if: always()
+        run: |
+          if test -d qa/Home.xcresult; then
+            xcrun xcresulttool export attachments --path qa/Home.xcresult --output-path qa/attachments
+            python3 - <<'PYSHOT'
+          import json, pathlib, shutil
+          folder = pathlib.Path("qa/attachments")
+          for test in json.loads((folder/"manifest.json").read_text()):
+              for a in test.get("attachments", []):
+                  if a.get("suggestedHumanReadableName", "").startswith("Verified home layout"):
+                      shutil.copyfile(folder / a["exportedFileName"], "qa/verified-home.png")
+          PYSHOT
+          fi
       - name: Check one current fixtures response from the app service
         if: always()
         run: |
@@ -69,6 +83,7 @@ jobs:
         with:
           name: home-iphone-results
           path: |
+            qa/verified-home.png
             qa/*.log
             qa/Home.xcresult
           retention-days: 5

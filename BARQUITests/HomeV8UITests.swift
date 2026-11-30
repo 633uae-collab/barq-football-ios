@@ -105,12 +105,22 @@ final class HomeV8UITests: XCTestCase {
         let app = launch(leagues: [39, 140, 135, 78, 61, 307, 301, 2])
         let rows = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'upcoming-row-'"))
         if !rows.firstMatch.waitForExistence(timeout: 150) { dump(app, "upcoming"); XCTFail("upcoming list from real data"); return }
-        let all = rows.allElementsBoundByIndex.map { ($0.identifier, Int(($0.value as? String) ?? "") ?? 0) }
+        let all = rows.allElementsBoundByIndex.map { ($0.identifier, Int(($0.value as? String) ?? "") ?? 0, $0.label) }
         var seen = Set<String>(); let uniq = all.filter { seen.insert($0.0).inserted }
         XCTAssertEqual(uniq.count, Set(all.map(\.0)).count)
         let ts = uniq.map(\.1)
         print("HOMEV8 upcoming count=\(uniq.count) ts=\(ts.prefix(6))")
-        XCTAssertEqual(ts, ts.sorted(), "sorted by kickoff")
+        XCTAssertTrue(ts.allSatisfy { $0 > 0 }, "Each displayed fixture has a real kickoff")
+        let groups = uniq.map { row -> Int in
+            let state = row.2.components(separatedBy: " · ").dropFirst().first
+            if state == "مباشر" { return 0 }
+            return state == "القادمة" ? 1 : 2
+        }
+        XCTAssertEqual(groups, groups.sorted())
+        for group in Set(groups) {
+            let times = zip(groups, ts).filter { $0.0 == group }.map { $0.1 }
+            XCTAssertEqual(times, group == 2 ? times.sorted(by: >) : times.sorted())
+        }
         let star = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'upcoming-star-'")).firstMatch
         if star.exists && star.isHittable {
             let before = star.value as? String
