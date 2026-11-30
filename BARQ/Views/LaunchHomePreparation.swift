@@ -162,7 +162,7 @@ struct LaunchHomeLoadingSection: View {
         Group {
             switch key {
             case "carousel": FavoritesHero(matches: [], lineupsReady: []) {}
-            case "stars": StarsCard(players: nil, active: false)
+            case "stars": MatchImpactSection(players: nil, onHome: true)
             case "upcoming", "today":
                 SectionHeader(title: key == "upcoming" ? "المباريات القادمة" : "مباريات اليوم", symbol: "calendar")
                 GlassCard {

@@ -57,13 +57,18 @@ final class WalkthroughRecordingUITests: XCTestCase {
             if add.exists { add.tap(); pause(4); app.swipeUp(velocity: .slow); pause(3); let d = el("pick-done"); if d.exists { d.tap() } else { app.swipeDown() }; pause(3); log("3 opened add-matches picker and closed it") }
         } else { log("3 SKIP hero not present") }
 
-        // 5 stars card, wait for auto-advance
-        let stars = el("stars-card")
-        for _ in 0..<4 where !(stars.exists && stars.isHittable) { app.swipeUp(velocity: .slow); pause(2) }
-        if stars.exists {
-            let p = el("stars-pager"); let v1 = p.value as? String; pause(16)
-            log("5 stars v1=\(v1 ?? "-") v2=\((p.value as? String) ?? "-") changed=\(v1 != (p.value as? String))")
-        } else { log("5 SKIP stars card not found") }
+        // 5 show the match impact explanations and expand the list when available.
+        let impact = el("stars-card")
+        for _ in 0..<4 where !(impact.exists && impact.isHittable) { app.swipeUp(velocity: .slow); pause(2) }
+        if impact.exists {
+            let player = first("star-player-")
+            if player.exists { log("5 match impact: \(player.label)") }
+            let more = el("impact-expand")
+            if more.exists && more.isHittable {
+                more.tap(); pause(2)
+                if more.isHittable { more.tap() }
+            }
+        } else { log("5 SKIP match impact section not found") }
 
         // 6 star then unstar a match
         let star = first("upcoming-star-")

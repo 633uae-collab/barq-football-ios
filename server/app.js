@@ -2,6 +2,7 @@
 const express = require('express');
 const { ServiceError } = require('./provider');
 const N = require('./normalize');
+const { fixtureStandouts, rankStandouts } = require('./standouts');
 const TZ = 'Asia/Dubai';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
 const pathFor = (path, query) => path + '?' + new URLSearchParams(query);
@@ -64,7 +65,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     const detail = { match: N.fixture(f), events: f.events || [], lineups: f.lineups || [],
       statistics: f.statistics || [], fetchedAt: r.fetchedAt, stale: r.stale };
     observations?.record(detail);
-    return detail;
+    return { ...detail, standouts: fixtureStandouts(f) };
   };
   app.get('/api/match/:id', async (req, res) => {
     res.json(await matchDetail(id(req.params.id)));
@@ -185,15 +186,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       .sort((a, b) => b.fixture.timestamp - a.fixture.timestamp).slice(0, 20);
     if (!started.length) return res.json({ date: day, fetchedAt: daily.fetchedAt, stale: daily.stale, players: [] });
     const r = await get('/fixtures', { ids: started.map(f => f.fixture.id).sort((a, b) => a - b).join('-'), timezone: TZ }, 90000);
-    const players = [];
-    for (const f of r.data) for (const team of f.players || []) for (const p of team.players || []) {
-      const s = p.statistics?.[0] || {}, rating = Number(s.games?.rating) || null;
-      const goals = s.goals?.total || 0, assists = s.goals?.assists || 0;
-      if (goals || assists || rating >= 7.5) players.push({ ...p.player, team: team.team, fixture: f.fixture.id,
-        league: f.league.name, live: !['FT', 'AET', 'PEN'].includes(f.fixture.status.short), rating, goals, assists, minutes: s.games?.minutes || 0 });
-    }
-    const score = p => p.goals * 3 + p.assists * 2 + (p.rating || 0) / 2;
-    players.sort((a, b) => score(b) - score(a) || a.id - b.id);
+    const players = rankStandouts(r.data.flatMap(fixtureStandouts));
     res.json({ date: day, fetchedAt: r.fetchedAt, stale: r.stale || daily.stale, players: players.slice(0, 10) });
   });
   if (analyst) require('./groq').mountGroq(app, { analyst, provider });
