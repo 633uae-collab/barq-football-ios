@@ -24,7 +24,7 @@ jobs:
         with:
           script: |
             const repo = context.repo
-            const source = '80a495a60d9f8e2b38c6fa8f7f90ee7e715405d3'
+            const source = '91df52818213694138aa25aa7765a64d9891f4ff'
             const { data: diff } = await github.rest.repos.compareCommitsWithBasehead({ ...repo, basehead: source + "..." + context.sha })
             const signingFiles = ['.github/workflows/fotiq-internal-preview.yml', 'ci/internal-preview.mjs']
             if (diff.status !== 'ahead' || diff.merge_base_commit.sha !== source ||
@@ -32,7 +32,7 @@ jobs:
               throw new Error('Signing commit must only add signing configuration to the tested source')
             }
             for (;;) {
-              const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: 46490271658 })
+              const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: 46493941707 })
               if (run.head_sha !== source || run.head_branch !== 'codex/fotiq-home-135-4' ||
                   run.path !== '.github/workflows/fotiq-1354-verification.yml') {
                 throw new Error('Unexpected verification source or workflow')
