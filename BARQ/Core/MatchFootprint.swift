@@ -10,9 +10,13 @@ enum MatchFootprint {
         var assists = 0
         var rating: Double?
         var events: [String] = []
+        var goalTime: EventTime?
+        var assistTime: EventTime?
+        var saves = 0
+        var penaltiesSaved = 0
         var dismissals = 0
         var score: Double {
-            Double(3 * goals + 2 * assists + 2 * dismissals) + (rating ?? 0) / 2
+            Double(3 * goals + 2 * assists + 2 * dismissals) + Double(penaltiesSaved) * 3 + Double(saves) * 0.35 + (rating ?? 0) / 2
         }
     }
 
@@ -32,13 +36,18 @@ enum MatchFootprint {
         let teams = [fixture.home.id, fixture.away.id]
         var rows: [Int: Contributor] = [:]
         var goals: [Int: Int] = [:], assists: [Int: Int] = [:]
-        for player in stats where player.fixture == fixture.id && teams.contains(player.team.id)
+        let matchStats = detail.flatMap { $0.match.id == fixture.id ? $0.standouts : nil } ?? []
+        for player in stats + matchStats where player.fixture == fixture.id && teams.contains(player.team.id)
                 && player.id > 0 && !player.name.isEmpty {
-            var row = Contributor(id: player.id, name: player.name, photo: player.photo)
-            row.goals = max(0, player.goals)
-            row.assists = max(0, player.assists)
+            var row = rows[player.id] ?? Contributor(id: player.id, name: player.name, photo: player.photo)
+            row.goals = max(row.goals, player.goals)
+            row.assists = max(row.assists, player.assists)
+            row.saves = max(row.saves, player.saves ?? 0)
+            row.penaltiesSaved = max(row.penaltiesSaved, player.penaltiesSaved ?? 0)
+            row.goalTime = player.goalTime ?? row.goalTime
+            row.assistTime = player.assistTime ?? row.assistTime
             row.rating = player.rating.flatMap { $0 > 0 && $0 <= 10 ? $0 : nil }
-            if row.goals > 0 || row.assists > 0 || (row.rating ?? 0) >= 7.5 { rows[row.id] = row }
+            if row.goals > 0 || row.assists > 0 || row.saves >= 3 || row.penaltiesSaved > 0 || (row.rating ?? 0) >= 7.5 { rows[row.id] = row }
         }
         if let detail, detail.match.id == fixture.id {
             for team in detail.players ?? [] {
@@ -59,6 +68,7 @@ enum MatchFootprint {
                 let isGoal = event.type.lowercased() == "goal" && ["normal goal", "penalty"].contains(kind)
                 let isRed = event.type.lowercased() == "card" && ["red card", "second yellow card"].contains(kind)
                 if isGoal {
+                    if event.comments?.range(of: "shoot[ -]?out", options: [.regularExpression, .caseInsensitive]) != nil { continue }
                     // A later VAR cancellation can name the same scorer and the original minute.
                     let annulled = events.contains { review in
                         review.type.lowercased() == "var" && (review.detail ?? "").lowercased().contains("goal cancelled")
@@ -79,8 +89,8 @@ enum MatchFootprint {
                 if isRed {
                     if let id = record(event.player, "طرد") { rows[id]?.dismissals += 1 }
                 } else {
-                    if let id = record(event.player, "هدف") { goals[id, default: 0] += 1 }
-                    if let id = record(event.assist, "تمريرة حاسمة") { assists[id, default: 0] += 1 }
+                    if let id = record(event.player, "هدف") { goals[id, default: 0] += 1; rows[id]?.goalTime = event.time }
+                    if let id = record(event.assist, "تمريرة حاسمة") { assists[id, default: 0] += 1; rows[id]?.assistTime = event.time }
                 }
             }
         }

@@ -19,6 +19,24 @@ final class MatchFootprintTests: XCTestCase {
         XCTAssertTrue(MatchFootprint.contributors(for: different, stats: [scorer], detail: detail).isEmpty)
     }
 
+    func testKeeperEvidenceAndShootoutEventsStayDistinct() throws {
+        let url = try XCTUnwrap(Bundle(for: Self.self).url(forResource: "real-match-1557453", withExtension: "json"))
+        var detail = try JSONDecoder().decode(MatchDetail.self, from: Data(contentsOf: url))
+        detail.players = nil
+        var event = try XCTUnwrap(detail.events.first { $0.type == "Goal" && $0.player?.id != nil })
+        event.comments = "Penalty Shootout"
+        detail.events = [event]
+        XCTAssertTrue(MatchFootprint.contributors(for: detail.match, stats: [], detail: detail).isEmpty)
+        let keeper = StarPlayer(id: 1, name: "Keeper", team: detail.match.home, fixture: detail.match.id,
+                                goals: 0, assists: 0, saves: 5, penaltiesSaved: 1)
+        detail.standouts = [keeper]
+        let rows = MatchFootprint.contributors(for: detail.match, stats: [], detail: detail)
+        XCTAssertEqual(rows.map(\.id), [keeper.id])
+        XCTAssertEqual(rows.first?.saves, 5)
+        XCTAssertEqual(rows.first?.penaltiesSaved, 1)
+        XCTAssertEqual(rows.first?.goals, 0)
+    }
+
     func testCompetitionAndClubSelectionsSurviveRelaunchAndRemoval() throws {
         let domain = UUID().uuidString
         let defaults = try XCTUnwrap(UserDefaults(suiteName: domain))

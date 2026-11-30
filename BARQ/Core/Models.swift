@@ -152,6 +152,7 @@ struct MatchEvent: Codable, Hashable {
     var assist: NamedRef?
     var type: String
     var detail: String?
+    var comments: String?
 }
 struct LineupPlayer: Codable, Hashable {
     struct P: Codable, Hashable { var id: Int?; var name: String; var number: Int?; var pos: String?; var grid: String? }
@@ -174,6 +175,7 @@ struct MatchDetail: Codable {
     var events: [MatchEvent]
     var lineups: [Lineup]
     var statistics: [TeamStats]
+    var standouts: [StarPlayer]?
     var players: [RatedTeam]?
 
     struct RatedTeam: Codable {

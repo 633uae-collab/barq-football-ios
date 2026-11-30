@@ -115,6 +115,8 @@ struct AnalystChatView: View {
             HStack(alignment: .center, spacing: 10) {
                 AnalystEmblem(size: 30, alwaysAnimate: true)
                     .clipped().allowsHitTesting(false)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text("التحليل المباشر"))
                     .accessibilityIdentifier("analyst-composer-emblem")
                 TextField(en ? "Ask about football…" : "اكتب سؤالك عن كرة القدم…", text: $question, axis: .vertical)
                     .lineLimit(1...5).focused($writing).accessibilityIdentifier("analyst-question")
