@@ -138,6 +138,11 @@ jobs:
           set -o pipefail
           xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "id=$UDID" -derivedDataPath dd FOTIQ_API_BASE="$FOTIQ_API_BASE" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- test -only-testing:BARQUITests/LiveTimelineUITests 2>&1 | tee livetest.log | grep -E "Test Case|Executed|TEST (SUCCEEDED|FAILED)|error:|REPLAY_LOG|LIVE_LOG|STOPPAGE_ORDER|new=|scroll anchor|start:" || true
           mkdir -p shots; for f in /tmp/fotiq-*.png; do cp "$f" "shots/v6-$(basename $f .png | sed 's/fotiq-//').png"; done; cp live-ids.txt shots/
+          if grep -E 'testReplayRealSnapshots.*(failed|error:)' livetest.log; then
+            container=$(xcrun simctl get_app_container "$UDID" ae.barq.football data)
+            mkdir -p diag
+            cp -R "$container/tmp/fotiq-replay" diag/ || echo "::warning::Replay snapshot files unavailable"
+          fi
           grep -q "TEST SUCCEEDED" livetest.log
       - name: Screenshots of all 17 screens (real API-SPORTS data via backend)
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}

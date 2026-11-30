@@ -62,7 +62,10 @@ final class LiveTimelineUITests: XCTestCase {
               let steps = Int(env["REPLAY_STEPS"] ?? ""), steps > 0 else {
             return XCTFail("Timeline replay requires a recorded fixture with snapshots")
         }
-        let app = XCUIApplication.fotiq(); app.launchArguments = ["-screen", "match", "-id", id, "-replay", "YES"]; app.launch()
+        let app = XCUIApplication.fotiq()
+        app.launchEnvironment["FOTIQ_CAPTURE_REPLAY"] = "1"
+        app.launchArguments = ["-screen", "match", "-id", id, "-replay", "YES"]
+        app.launch()
         XCTAssertTrue(app.descendants(matching: .any)["tl-m-kickoff"].waitForExistence(timeout: 40))
         var prev = keys(app), log: [String] = []
         save("replay-start")
