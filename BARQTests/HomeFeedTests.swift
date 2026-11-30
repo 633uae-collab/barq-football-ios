@@ -40,6 +40,21 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(days[2].competitions[0].matches.map(\.id), [5])
     }
 
+    func testRealScheduleCacheSurvivesReopeningAndHonorsScopeAndAge() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = LeagueScheduleCache(directory: directory)
+        await cache.store(.init(savedAt: now, fixtures: [fx(11, inMin: 200)]), league: 39, scope: "test-server")
+        let reopened = LeagueScheduleCache(directory: directory)
+        let saved = await reopened.read(39, scope: "test-server", now: now)
+        XCTAssertEqual(saved?.fixtures.map(\.id), [11])
+        XCTAssertEqual(saved?.isFresh(at: now.addingTimeInterval(60)), true)
+        XCTAssertEqual(saved?.isFresh(at: now.addingTimeInterval(21600)), false)
+        let other = await reopened.read(39, scope: "other-server", now: now)
+        let expired = await reopened.read(39, scope: "test-server", now: now.addingTimeInterval(86400))
+        XCTAssertNil(other)
+        XCTAssertNil(expired)
+    }
     // (1) favorite more than 1 h away is not in the top card
     func test01_FavoriteMoreThanHourAwayNotInHero() {
         XCTAssertTrue(HomeFeed.hero([fx(1, inMin: 61)], favorites: favs(1), now: now).isEmpty)

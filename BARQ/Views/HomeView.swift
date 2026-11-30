@@ -8,6 +8,7 @@ struct HomeView: View {
     @State private var error: String?
     @State private var loaded = false
     @State private var editing = false
+    @State private var overnight: [Fixture] = []
     @State private var tomorrow: [Fixture] = []
     @State private var leagueSchedules: [Int: [Fixture]] = [:]
     @State private var scheduleLoading = false
@@ -84,7 +85,7 @@ struct HomeView: View {
             await LaunchGate.wait()
             await load()
             while !Task.isCancelled {
-                let hot = today.contains { $0.isLive || HomeFeed.heroEligible($0, now: Date()) }
+                let hot = (today + overnight).contains { $0.isLive || HomeFeed.heroEligible($0, now: Date()) }
                 try? await Task.sleep(for: .seconds(error != nil ? 90 : (hot ? 60 : 180)))
                 if Task.isCancelled { break }
                 if visible && scenePhase == .active { await load() }
@@ -173,7 +174,7 @@ struct HomeView: View {
     var favorites: HomeFeed.Favorites {
         store.matchFavorites
     }
-    var heroMatches: [Fixture] { HomeFeed.hero(today + tomorrow, favorites: favorites, now: now) }
+    var heroMatches: [Fixture] { HomeFeed.hero(today + overnight + tomorrow, favorites: favorites, now: now) }
 
     private var footprintFixture: Fixture? {
         MatchFootprint.featured(today, favorites: favorites, stats: stars ?? [])
@@ -199,7 +200,8 @@ struct HomeView: View {
     }
 
     private func loadLeagueSchedules() async {
-        guard checkedCurrentDay else { return }
+        await LaunchGate.wait()
+        guard !Task.isCancelled else { return }
         let ids = favorites.leagues
         leagueSchedules = leagueSchedules.filter { ids.contains($0.key) }
         scheduleError = nil
@@ -207,14 +209,28 @@ struct HomeView: View {
         defer { if !Task.isCancelled { scheduleLoading = false } }
         // A single cached calendar per selected competition also reaches knock-out rounds
         // weeks away. Reuse the league screen's API path and stop on a shared quota failure.
+        let scope = LaunchHomePreparation.scope
+        var needNetwork: [Int] = []
         for id in ids.sorted() {
+            let entry = await LeagueScheduleCache.shared.read(id, scope: scope, now: Date())
+            guard !Task.isCancelled else { return }
+            if let entry { leagueSchedules[id] = entry.fixtures }
+            if entry?.isFresh(at: Date()) != true { needNetwork.append(id) }
+        }
+        guard checkedCurrentDay else { return }
+        for id in needNetwork {
             do {
                 try Task.checkCancellation()
-                let result: LeagueFixtures = try await API.shared.get("/api/league/\(id)", maxAge: 21600)
+                let result: LeagueFixtures = try await API.shared.get("/api/league/\(id)", maxAge: 300)
                 try Task.checkCancellation()
                 guard favorites.leagues.contains(id) else { continue }
                 leagueSchedules[id] = result.next + result.last
-                if result.stale == true { scheduleError = L.s("بيانات المباريات مؤقتاً غير محدّثة") }
+                if result.stale == true {
+                    scheduleError = L.s("بيانات المباريات مؤقتاً غير محدّثة")
+                } else {
+                    await LeagueScheduleCache.shared.store(.init(savedAt: Date(), fixtures: result.next + result.last),
+                                                           league: id, scope: scope)
+                }
             } catch {
                 guard !Task.isCancelled else { return }
                 scheduleError = loadMessage(error)
@@ -237,7 +253,7 @@ struct HomeView: View {
         let day = HomeFeed.dayKey(from: now)
         defer { if !Task.isCancelled { checkedCurrentDay = true } }
         if let dayLoaded, dayLoaded != day {
-            today = []; tomorrow = []; loaded = false; lineupsReady = []; stars = nil; footprintDetail = nil
+            overnight = today.filter(\.isLive); today = []; tomorrow = []; loaded = false; lineupsReady = []; stars = nil; footprintDetail = nil
         }
         if !loaded, let saved = await LaunchHomeCache.shared.savedFixtures(scope: LaunchHomePreparation.scope), HomeFeed.dayKey(from: saved.savedAt) == day {
             today = saved.today; tomorrow = saved.tomorrow
@@ -254,6 +270,19 @@ struct HomeView: View {
             now = Date()
             loaded = true
             error = current.stale == true ? L.s("بيانات المباريات مؤقتاً غير محدّثة") : nil
+            if HomeFeed.gulfCalendar.component(.hour, from: now) < 4 && !favorites.teams.isEmpty {
+                do {
+                    let previous: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(HomeFeed.dayKey(offset: -1, from: now))", maxAge: 120)
+                    try Task.checkCancellation()
+                    overnight = previous.fixtures.filter(\.isLive)
+                    if previous.stale == true { error = L.s("بيانات المباريات مؤقتاً غير محدّثة") }
+                } catch is CancellationError {
+                    throw CancellationError()
+                } catch {
+                    if case APIError.dailyBudget = error { throw error }
+                    self.error = loadMessage(error)
+                }
+            } else { overnight = [] }
             let following: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(HomeFeed.dayKey(offset: 1, from: now))", maxAge: 900)
             try Task.checkCancellation()
             tomorrow = following.fixtures
