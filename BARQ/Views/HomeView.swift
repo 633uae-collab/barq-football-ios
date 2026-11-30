@@ -33,23 +33,24 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ScrollView {
-            // Prepare visible native cards before reveal without constructing
-            // every offscreen match row in the first layout transaction.
-            LazyVStack(spacing: 14) {
-                feedContent
+        GeometryReader { viewport in
+            ScrollView {
+                LazyVStack(spacing: 14) {
+                    feedContent
+                }
+                .animation(.smooth(duration: 0.3), value: store.homeSections)
+                .animation(.smooth(duration: 0.3), value: loaded)
+                .padding(.horizontal)
+                .padding(.top, 2)
             }
-            .animation(.smooth(duration: 0.3), value: store.homeSections)
-            .animation(.smooth(duration: 0.3), value: loaded)
-            .padding(.horizontal)
-            .padding(.top, 2)
+            .accessibilityIdentifier("home-scroll")
+            .contentMargins(.bottom, 12, for: .scrollContent)
+            .refreshable { await load() }
+            // Native TabView supplies the safe content region. Clip the scroll surface
+            // itself so only the screen gradient can extend beneath the glass bar.
+            .frame(width: viewport.size.width, height: max(0, viewport.size.height - 8), alignment: .top)
+            .clipped()
         }
-        // Keep the last row clear of the floating Liquid Glass tab bar.
-        .contentMargins(.bottom, 24, for: .scrollContent)
-        .safeAreaPadding(.bottom, 8)
-        // Empty pre-network content must not collapse the revealed gradient to
-        // the VStack's horizontal padding while the native bars stay full-width.
-        .frame(maxWidth: .infinity)
         .screenBackground()
         .navigationTitle("FOTIQ")
         .navigationBarTitleDisplayMode(.inline)
@@ -88,7 +89,6 @@ struct HomeView: View {
             }
         }
         .task(id: footprintFixture?.id) { await loadFootprint() }
-        .refreshable { await load() }
     }
 
     @ViewBuilder private var feedContent: some View {

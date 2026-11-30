@@ -53,6 +53,11 @@ final class HomeLayoutUITests: XCTestCase {
         for button in bar.buttons.allElementsBoundByIndex {
             XCTAssertTrue(bar.frame.insetBy(dx: -1, dy: -1).contains(button.frame))
         }
+        let visibleContent = app.scrollViews["home-scroll"].firstMatch
+        XCTAssertTrue(visibleContent.exists)
+        let upperEdgeOfTabs = try XCTUnwrap(bar.buttons.allElementsBoundByIndex.map { $0.frame.minY }.min())
+        XCTAssertLessThanOrEqual(visibleContent.frame.maxY, upperEdgeOfTabs,
+                                 "Scrolling Home content cannot draw behind the native navigation controls")
         XCTAssertTrue(bar.buttons["Analyst"].isHittable)
         XCTAssertLessThanOrEqual(bar.frame.maxY, app.frame.maxY)
         let attachment = XCTAttachment(screenshot: app.screenshot())
