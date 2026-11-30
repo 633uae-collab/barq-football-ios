@@ -37,7 +37,7 @@ jobs:
             test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist")" = "1.0.0"
             test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "135.2"
             executable=$(plutil -extract CFBundleExecutable raw "$bundle/Info.plist")
-            lipo -verify_arch arm64 "$bundle/$executable"
+            lipo "$bundle/$executable" -verify_arch arm64
             printf '%s\n' "Verified $2 for iPhone: 1.0.0 (135.2), arm64"
           }
           verify_bundle "$app" ae.barq.football
