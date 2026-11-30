@@ -22,6 +22,14 @@ for item, offset in zip(details, (0, 6, 0)):
     if offset:
         match.update(status={"short":"NS","long":"Not Started"}, goals={"home":None,"away":None})
 
+# Exercise several complete calendar days with provider-captured fixtures, including
+# a day with more than one competition. Only their replay clock changes.
+calendar_rows = [item["match"] for item in details]
+for index, row in enumerate(json.loads((root / "real-team-40.json").read_text())["next"]):
+    kickoff = day_zero + timedelta(days=1 if index < 3 else 2, minutes=index * 15)
+    row.update(ts=int(kickoff.timestamp()), date=kickoff.isoformat())
+    calendar_rows.append(row)
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
@@ -33,16 +41,15 @@ class Handler(BaseHTTPRequestHandler):
             return
         if url.path == "/api/fixtures":
             day = parse_qs(url.query)["date"][0]
-            rows = [item["match"] for item in details if item["match"]["date"][:10] == day]
+            rows = [row for row in calendar_rows if row["date"][:10] == day]
             body = {"date": day, "fixtures": rows, "stale": False}
         elif url.path.startswith("/api/team/"):
             club = int(url.path.rsplit("/", 1)[1])
-            rows = [item["match"] for item in details
-                    if club in (item["match"]["home"]["id"], item["match"]["away"]["id"])]
+            rows = [row for row in calendar_rows if club in (row["home"]["id"], row["away"]["id"])]
             body = {"next": [row for row in rows if row["status"]["short"] == "NS"], "stale": False}
         elif url.path.startswith("/api/league/"):
             league = int(url.path.rsplit("/", 1)[1])
-            rows = [item["match"] for item in details if item["match"]["league"]["id"] == league]
+            rows = [row for row in calendar_rows if row["league"]["id"] == league]
             body = {"next": [row for row in rows if row["status"]["short"] == "NS"],
                     "last": [row for row in rows if row["status"]["short"] != "NS"], "stale": False}
         elif url.path.startswith("/api/match/") and int(url.path.rsplit("/", 1)[1]) in by_id:

@@ -10,15 +10,15 @@ permissions:
 jobs:
   simulator:
     if: github.event.repository.private == false
-    runs-on: macos-26-intel
-    timeout-minutes: 65
+    runs-on: macos-26
+    timeout-minutes: 80
     steps:
       - uses: actions/checkout@v4
       - name: Prepare the iPhone 17 Pro simulator and Xcode 26.6
         timeout-minutes: 20
         run: |
           set -euo pipefail
-          test "$(uname -m)" = x86_64
+          test "$(uname -m)" = arm64
           sudo xcode-select -s /Applications/Xcode_26.6.app
           mkdir -p qa
           git rev-parse HEAD > qa/head.txt
@@ -32,6 +32,8 @@ jobs:
           ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/tools"
           "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
           xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl launch "$UDID" com.apple.Preferences
+          xcrun simctl terminate "$UDID" com.apple.Preferences
           for attempt in {1..3}; do
             xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -showdestinations > qa/destinations.log 2>&1 || true
             if grep -Fq "$UDID" qa/destinations.log; then break; fi
@@ -67,7 +69,7 @@ jobs:
           PYSHOT
           fi
       - name: Check one current fixtures response from the app service
-        if: always()
+        if: success()
         run: |
           day=$(TZ=Asia/Dubai date +%F)
           status=$(curl -sS --max-time 65 -o qa/live.json -w '%{http_code}' "https://barq-football-ios.onrender.com/api/fixtures?date=$day")

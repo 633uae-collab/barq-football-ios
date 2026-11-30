@@ -103,7 +103,10 @@ final class HomeLayoutUITests: XCTestCase {
         XCTAssertFalse(first.isHittable)
         app.navigationBars.buttons.firstMatch.tap()
         XCTAssertTrue(first.waitForExistence(timeout: 10))
-        for _ in 0..<4 where !later.isHittable { visibleContent.swipeUp() }
+        let tomorrow = all["upcoming-row-1557459"].firstMatch
+        for _ in 0..<4 where !tomorrow.isHittable { visibleContent.swipeUp() }
+        XCTAssertTrue(tomorrow.isHittable, "A day heading must have its actual matches while scrolling")
+        for _ in 0..<6 where !later.isHittable { visibleContent.swipeUp() }
         XCTAssertTrue(later.isHittable, app.debugDescription)
         let laterLeague = all["schedule-league-145"].firstMatch
         XCTAssertTrue(laterLeague.exists)
