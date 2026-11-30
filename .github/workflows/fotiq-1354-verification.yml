@@ -27,10 +27,16 @@ jobs:
           UDID=$(python3 -c 'import json; print(next(x["udid"] for k,v in json.load(open("qa/devices.json"))["devices"].items() if k.endswith("iOS-26-5") for x in v if x["name"] == "iPhone 17 Pro"))')
           echo "UDID=$UDID" >> "$GITHUB_ENV"
           xcrun simctl boot "$UDID"
-          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
-          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
-          ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/tools"
-          "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
+          if command -v xcodegen >/dev/null && xcodegen --version | grep -Eq '(^| )2\.48\.0$'; then
+            xcodegen generate
+          else
+            package="$RUNNER_TEMP/xcodegen.zip"
+            curl --fail --show-error --location --retry 2 --retry-all-errors --max-time 90 \
+              "https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$package"
+            echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $package" | shasum -a 256 -c -
+            ditto -x -k "$package" "$RUNNER_TEMP/tools"
+            "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
+          fi
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl launch "$UDID" com.apple.Preferences
           xcrun simctl terminate "$UDID" com.apple.Preferences
