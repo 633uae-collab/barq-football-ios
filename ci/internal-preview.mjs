@@ -59,7 +59,7 @@ async function build() {
     && v.attributes.version === '1.0.0' && v.attributes.platform === 'IOS'));
 }
 async function matchingDistributionCert() {
-  const certs = await list('/v1/certificates?filter[certificateType]=DISTRIBUTION');
+  const certs = await list('/v1/certificates?filter[certificateType]=IOS_DISTRIBUTION');
   const expected = readFileSync(process.env.RUNNER_TEMP + '/fotiq-signing/public.der');
   return certs.find(c => {
     const cert = new X509Certificate(Buffer.from(c.attributes.certificateContent, 'base64'));
