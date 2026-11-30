@@ -24,7 +24,7 @@ jobs:
         with:
           script: |
             const repo = context.repo
-            const source = '2362b8f47beae86412e9fb15914f38dcda9ee040'
+            const source = '29c43179b42053e32ac104ed6743b96d4eaccf16'
             const { data: diff } = await github.rest.repos.compareCommitsWithBasehead({ ...repo, basehead: source + "..." + context.sha })
             const signingFiles = ['.github/workflows/fotiq-internal-preview.yml', 'ci/internal-preview.mjs']
             if (diff.status !== 'ahead' || diff.merge_base_commit.sha !== source ||
@@ -32,7 +32,7 @@ jobs:
               throw new Error('Signing commit must only add signing configuration to the tested source')
             }
             for (;;) {
-              const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: 46537172356 })
+              const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: 46537707816 })
               if (run.head_sha !== source || run.head_branch !== 'codex/fotiq-home-135-4' ||
                   run.path !== '.github/workflows/fotiq-1354-verification.yml') {
                 throw new Error('Unexpected verification source or workflow')
@@ -86,9 +86,16 @@ jobs:
         run: |
           set -euo pipefail
           sudo xcode-select -s /Applications/Xcode_26.6.app
-          curl -fsSL https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip -o "$RUNNER_TEMP/xcodegen.zip"
-          echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $RUNNER_TEMP/xcodegen.zip" | shasum -a 256 -c -
-          ditto -x -k "$RUNNER_TEMP/xcodegen.zip" "$RUNNER_TEMP/tools"
+          if command -v xcodegen >/dev/null && xcodegen --version | grep -Eq '(^| )2\.48\.0$'; then
+            generator="$(command -v xcodegen)"
+          else
+            package="$RUNNER_TEMP/xcodegen.zip"
+            curl --fail --show-error --location --retry 2 --retry-all-errors --max-time 90 \
+              "https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$package"
+            echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $package" | shasum -a 256 -c -
+            ditto -x -k "$package" "$RUNNER_TEMP/tools"
+            generator="$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)"
+          fi
           python3 - <<'PYPROJECT'
           from pathlib import Path
           p = Path('project.yml')
@@ -99,7 +106,7 @@ jobs:
               s = s.replace(anchor, anchor + '        PROVISIONING_PROFILE_SPECIFIER: "FOTIQ Internal 135.6 ' + suffix + '"\n')
           p.write_text(s.replace('CODE_SIGN_STYLE: Automatic', 'CODE_SIGN_STYLE: Manual'))
           PYPROJECT
-          "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
+          "$generator" generate
       - name: Sign and upload the internal iPhone preview
         if: steps.check.outputs.upload == 'true'
         env:
