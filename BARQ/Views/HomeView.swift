@@ -106,7 +106,7 @@ struct HomeView: View {
                 FavoritesHero(matches: heroMatches, lineupsReady: lineupsReady) { adding = true }
             }
         case "stars":
-            if loaded { StarsCard(players: stars, active: visible && scenePhase == .active) }
+            if loaded { MatchImpactSection(players: stars, fixtures: today, onHome: true) }
         case "upcoming":
             if loaded {
                 SectionHeader(title: "المباريات القادمة", symbol: "calendar")
@@ -346,7 +346,7 @@ struct ReorderSectionsSheet: View {
     static let names: [String: (LocalizedStringKey, String)] = [
         "carousel": ("المباريات المفضلة", "sparkles.rectangle.stack"), "ticker": ("مباشر الآن", "dot.radiowaves.left.and.right"),
         "ai": ("آخر تحليل AI", "brain.head.profile"), "favorites": ("فرقك اليوم", "star"), "today": ("مباريات اليوم", "soccerball"),
-        "stars": ("نجوم الملاعب", "star.circle"), "upcoming": ("المباريات القادمة", "calendar"),
+        "stars": ("بصمة اللقاء", "sparkles"), "upcoming": ("المباريات القادمة", "calendar"),
     ]
     var body: some View {
         @Bindable var s = store

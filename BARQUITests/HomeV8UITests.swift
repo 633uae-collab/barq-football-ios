@@ -85,20 +85,23 @@ final class HomeV8UITests: XCTestCase {
         }
     }
 
-    /// Test 9: stars card shown from real data, rotating every 5 s (or an honest empty message).
-    func testStarsRotate() {
+    func testMatchImpactCards() {
         let app = launch()
-        let card = el(app, "stars-card")
-        if !card.waitForExistence(timeout: 150) { dump(app, "stars"); XCTFail("stars card missing") ; return }
-        let pager = el(app, "stars-pager")
-        sleep(3)
-        if !pager.exists { XCTAssertTrue(el(app, "stars-empty").exists); print("HOMEV8 stars=empty"); return }
-        let n = ids(app, prefix: "star-player-").count
-        let v1 = pager.value as? String
-        sleep(6)
-        let v2 = pager.value as? String
-        print("HOMEV8 stars players>=\(n) v1=\(v1 ?? "") v2=\(v2 ?? "")")
-        if n > 1 { XCTAssertNotEqual(v1, v2, "auto-advance every 5 s") }
+        XCTAssertTrue(el(app, "stars-card").waitForExistence(timeout: 150))
+        let cards = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'star-player-'"))
+        let empty = el(app, "stars-empty")
+        let ready = NSPredicate { _, _ in cards.firstMatch.exists || empty.exists }
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: ready, object: nil)], timeout: 60), .completed)
+        if empty.exists { return }
+        XCTAssertFalse(cards.firstMatch.label.isEmpty)
+        XCTAssertLessThanOrEqual(cards.count, 3)
+        let more = el(app, "impact-expand")
+        if more.exists {
+            for _ in 0..<4 where !more.isHittable { app.swipeUp() }
+            XCTAssertTrue(more.isHittable)
+            more.tap()
+            XCTAssertGreaterThan(cards.count, 3)
+        }
     }
 
     /// Test 10: upcoming cards sorted by kickoff, no duplicates; star toggles favorite.

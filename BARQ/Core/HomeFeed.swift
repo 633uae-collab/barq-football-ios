@@ -86,5 +86,9 @@ struct StarPlayer: Codable, Hashable, Identifiable {
     var goals: Int
     var assists: Int
     var minutes: Int?
+    var saves: Int?
+    var penaltiesSaved: Int?
+    var goalTime: EventTime?
+    var assistTime: EventTime?
 }
 struct StarsResponse: Codable { var date: String; var fetchedAt: Double?; var stale: Bool?; var players: [StarPlayer] }

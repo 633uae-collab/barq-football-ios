@@ -1,6 +1,176 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "بصمة اللقاء": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Match impact"
+          }
+        }
+      }
+    },
+    "عرض أقل": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show less"
+          }
+        }
+      }
+    },
+    "عرض المزيد": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Show more"
+          }
+        }
+      }
+    },
+    "تظهر بصمات اللاعبين عند توفّر أحداث أو إحصائيات كافية": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player highlights appear when enough match data is available."
+          }
+        }
+      }
+    },
+    "تصدٍّ": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save"
+          }
+        }
+      }
+    },
+    "تصدّى لركلة جزاء": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved a penalty"
+          }
+        }
+      }
+    },
+    "ركلات الجزاء التي تصدّى لها %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Penalties saved: %@"
+          }
+        }
+      }
+    },
+    "سجّل في الدقيقة %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scored in minute %@"
+          }
+        }
+      }
+    },
+    "سجّل هدفًا في المباراة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scored a goal in this match"
+          }
+        }
+      }
+    },
+    "عدد الأهداف التي سجّلها %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goals scored: %@"
+          }
+        }
+      }
+    },
+    "صنع هدفًا في الدقيقة %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up a goal in minute %@"
+          }
+        }
+      }
+    },
+    "صنع هدفًا في المباراة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up a goal in this match"
+          }
+        }
+      }
+    },
+    "عدد الأهداف التي صنعها %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Goals assisted: %@"
+          }
+        }
+      }
+    },
+    "عدد تصدّياته في المباراة %@": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saves in this match: %@"
+          }
+        }
+      }
+    },
+    "حصل على تقييم %@ من ١٠": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Earned a match rating of %@ out of 10"
+          }
+        }
+      }
+    },
+    "مشاركة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Appearance"
+          }
+        }
+      }
+    },
+    "شارك في المباراة": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Played in this match"
+          }
+        }
+      }
+    },
     "الرئيسية": {
       "localizations": {
         "en": {

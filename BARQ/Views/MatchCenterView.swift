@@ -43,7 +43,11 @@ struct MatchCenterView: View {
                         }.scrollIndicators(.hidden)
                     }
                     switch tab {
-                    case .timeline: TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)
+                    case .timeline:
+                        TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)
+                        if d.match.isLive || d.match.isDone {
+                            MatchImpactSection(players: d.impactPlayers)
+                        }
                     case .lineups: LineupSection(lineups: d.lineups)
                     case .stats: StatsSection(stats: d.statistics)
                     case .h2h: H2HSection(home: d.match.home.id, away: d.match.away.id)
