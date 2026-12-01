@@ -65,13 +65,17 @@ final class WalkthroughRecordingUITests: XCTestCase {
             log("5 stars v1=\(v1 ?? "-") v2=\((p.value as? String) ?? "-") changed=\(v1 != (p.value as? String))")
         } else { log("5 SKIP stars card not found") }
 
-        // 6 star then unstar a match
-        let star = first("upcoming-star-")
-        for _ in 0..<5 where !(star.exists && star.isHittable) { app.swipeUp(velocity: .slow); pause(2) }
-        if star.exists && star.isHittable {
-            let b = star.value as? String; star.tap(); pause(4); let m = star.value as? String; star.tap(); pause(4)
-            log("6 star \(b ?? "-") -> \(m ?? "-") -> \((star.value as? String) ?? "-")")
-        } else { log("6 SKIP no hittable upcoming star") }
+        // Saving is available in the row's context menu.
+        let favoriteRow = first("upcoming-row-")
+        if favoriteRow.exists && favoriteRow.isHittable {
+            favoriteRow.press(forDuration: 0.8)
+            let toggle = app.buttons["schedule-toggle-favorite"]
+            if toggle.waitForExistence(timeout: 4) {
+                toggle.tap()
+                favoriteRow.press(forDuration: 0.8)
+                if toggle.waitForExistence(timeout: 4) { toggle.tap() }
+            }
+        }
 
         // 4 open a match and its tabs
         let row = first("upcoming-row-")

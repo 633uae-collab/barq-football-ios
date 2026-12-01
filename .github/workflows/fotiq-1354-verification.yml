@@ -72,6 +72,8 @@ jobs:
               for a in test.get("attachments", []):
                   if a.get("suggestedHumanReadableName", "").startswith("Verified home layout"):
                       shutil.copyfile(folder / a["exportedFileName"], "qa/verified-home.png")
+                  if a.get("suggestedHumanReadableName", "").startswith("Arabic home paging preview"):
+                      shutil.copyfile(folder / a["exportedFileName"], "qa/FOTIQ-Home-AR.png")
           PYSHOT
           fi
       - name: Check one current fixtures response from the app service
@@ -92,6 +94,7 @@ jobs:
           name: home-iphone-results
           path: |
             qa/verified-home.png
+            qa/FOTIQ-Home-AR.png
             qa/*.log
             qa/Home.xcresult
           retention-days: 5

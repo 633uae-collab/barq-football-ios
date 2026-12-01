@@ -26,12 +26,16 @@ struct FavoritesHero: View {
                 HeroEmpty(onAdd: onAdd)
             } else {
                 HStack {
-                    Label("فرقي", systemImage: "star.fill").font(.headline)
-                    Spacer()
-                    if clubs.count > 1, let index = clubs.firstIndex(where: { $0.id == current }) {
-                        Text(verbatim: "\(index + 1) / \(clubs.count)").font(.caption.monospacedDigit())
-                            .foregroundStyle(.secondary).accessibilityIdentifier("club-page-position")
+                    if let club = clubs.first(where: { $0.id == current }) {
+                        NavigationLink(value: Route.team(club.id)) {
+                            Label("فرقي", systemImage: "star.fill").font(.headline)
+                                .frame(minHeight: 44).contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(Text(verbatim: club.name))
+                        .accessibilityIdentifier("hero-club-\(club.id)")
                     }
+                    Spacer()
                     Button(action: onAdd) { Image(systemName: "star") }
                         .buttonStyle(.glass).accessibilityLabel("اختيار الأندية").accessibilityIdentifier("hero-add")
                 }
@@ -39,19 +43,11 @@ struct FavoritesHero: View {
                     LazyHStack(spacing: 0) {
                         ForEach(clubs) { club in
                             VStack(spacing: 7) {
-                                NavigationLink(value: Route.team(club.id)) {
-                                    HStack {
-                                        RemoteImage(url: club.logo, size: 48)
-                                        Text(verbatim: club.name).font(.headline).lineLimit(2)
-                                        Spacer()
-                                        Image(systemName: "chevron.forward").font(.caption).foregroundStyle(.secondary)
-                                    }.contentShape(.rect)
-                                }
-                                .buttonStyle(.plain).accessibilityIdentifier("hero-club-\(club.id)")
                                 if let fixture = game(club.id) {
                                     FavoriteHeroCard(f: fixture, lineupsReady: lineupsReady.contains(fixture.id))
                                 } else {
                                     VStack(spacing: 8) {
+                                        Text(verbatim: club.name).font(.headline)
                                         if failedClub == club.id {
                                             Text("تعذر تحديث جدول النادي").font(.subheadline)
                                             Button("إعادة المحاولة") { retry += 1 }.buttonStyle(.glass)
@@ -71,9 +67,16 @@ struct FavoritesHero: View {
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $selected)
                 .scrollIndicators(.hidden)
-                .frame(height: 202)
+                .frame(height: 153)
                 .accessibilityIdentifier("home-hero")
                 .accessibilityValue(Text(verbatim: current.map(String.init) ?? ""))
+                if clubs.count > 1, let index = clubs.firstIndex(where: { $0.id == current }) {
+                    ClubPageDots(count: clubs.count, index: index) { page in
+                        guard clubs.indices.contains(page) else { return }
+                        withAnimation(.snappy) { selected = clubs[page].id }
+                    }
+                    .frame(height: 24)
+                }
             }
         }
         .modifier(HeroBackground())
@@ -123,6 +126,41 @@ struct FavoritesHero: View {
     private struct ClubCalendar: Decodable {
         let next: [Fixture]
         let stale: Bool?
+    }
+}
+
+/// The system page control keeps a long list of clubs within the card and
+/// supports VoiceOver, direct page selection and the interface's reading order.
+private struct ClubPageDots: UIViewRepresentable {
+    let count: Int
+    let index: Int
+    let onSelect: (Int) -> Void
+    @Environment(\.layoutDirection) private var direction
+
+    final class Coordinator: NSObject {
+        var onSelect: (Int) -> Void
+        init(_ onSelect: @escaping (Int) -> Void) { self.onSelect = onSelect }
+        @objc func changed(_ control: UIPageControl) { onSelect(control.currentPage) }
+    }
+
+    func makeCoordinator() -> Coordinator { Coordinator(onSelect) }
+
+    func makeUIView(context: Context) -> UIPageControl {
+        let control = UIPageControl()
+        control.backgroundStyle = .minimal
+        control.currentPageIndicatorTintColor = .white
+        control.pageIndicatorTintColor = UIColor.white.withAlphaComponent(0.45)
+        control.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        control.accessibilityIdentifier = "club-page-position"
+        control.addTarget(context.coordinator, action: #selector(Coordinator.changed(_:)), for: .valueChanged)
+        return control
+    }
+
+    func updateUIView(_ control: UIPageControl, context: Context) {
+        context.coordinator.onSelect = onSelect
+        control.semanticContentAttribute = direction == .rightToLeft ? .forceRightToLeft : .forceLeftToRight
+        control.numberOfPages = count
+        control.currentPage = index
     }
 }
 
@@ -269,36 +307,33 @@ struct UpcomingRow: View {
     @Environment(AppStore.self) private var store
     var body: some View {
         let starred = store.savedMatches.contains(f.id)
-        HStack(spacing: 4) {
-            NavigationLink(value: Route.match(f.id)) {
-                HStack(spacing: 4) {
-                    teamCol(f.home)
-                    VStack(spacing: 3) {
-                        if f.isLive || f.isDone {
-                            FixtureScore(f: f).font(.headline).monospacedDigit()
-                            StatusBadge(f: f)
-                        } else if HomeFeed.notStarted.contains(f.status.short) {
-                            Text(HomeFeed.uaeTime(f.kickoff)).font(.subheadline.bold()).monospacedDigit()
-                            Text("القادمة").font(.caption2).foregroundStyle(.secondary)
-                        } else { StatusBadge(f: f) }
-                    }.frame(minWidth: 64)
-                    teamCol(f.away)
-                }
-                .padding(.vertical, 4).contentShape(.rect)
+        NavigationLink(value: Route.match(f.id)) {
+            HStack(spacing: 4) {
+                teamCol(f.home)
+                VStack(spacing: 3) {
+                    if f.isLive || f.isDone {
+                        FixtureScore(f: f).font(.headline).monospacedDigit()
+                        StatusBadge(f: f)
+                    } else if HomeFeed.notStarted.contains(f.status.short) {
+                        Text(HomeFeed.uaeTime(f.kickoff)).font(.subheadline.bold()).monospacedDigit()
+                        Text("القادمة").font(.caption2).foregroundStyle(.secondary)
+                    } else { StatusBadge(f: f) }
+                }.frame(minWidth: 64)
+                teamCol(f.away)
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(verbatim: "\(f.home.name) × \(f.away.name) · \(statusLabel) · \(resultLabel)"))
-            .accessibilityIdentifier("upcoming-row-\(f.id)")
-            .accessibilityValue(Text(verbatim: "\(f.ts)"))
-            Button { withAnimation(.snappy) { store.toggleSaved(f.id) } } label: {
-                Image(systemName: starred ? "star.fill" : "star").font(.footnote.bold())
-                    .foregroundStyle(starred ? Color.accentColor : .secondary)
-                    .frame(width: 44, height: 44).contentShape(.rect)
+            .padding(.vertical, 4).contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(Text(verbatim: "\(f.home.name) × \(f.away.name) · \(statusLabel) · \(resultLabel)"))
+        .accessibilityIdentifier("upcoming-row-\(f.id)")
+        .accessibilityValue(Text(verbatim: "\(f.ts)"))
+        .contextMenu {
+            Button {
+                store.toggleSaved(f.id)
+            } label: {
+                Text(starred ? "إزالة من المفضلة" : "إضافة للمفضلة")
             }
-            .buttonStyle(.plain)
-            .accessibilityLabel(Text(starred ? "إزالة من المفضلة" : "إضافة للمفضلة"))
-            .accessibilityValue(Text(verbatim: starred ? "on" : "off"))
-            .accessibilityIdentifier("upcoming-star-\(f.id)")
+            .accessibilityIdentifier("schedule-toggle-favorite")
         }
     }
     private var resultLabel: String {

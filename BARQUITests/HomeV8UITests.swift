@@ -121,11 +121,17 @@ final class HomeV8UITests: XCTestCase {
             let times = zip(groups, ts).filter { $0.0 == group }.map { $0.1 }
             XCTAssertEqual(times, group == 2 ? times.sorted(by: >) : times.sorted())
         }
-        let star = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'upcoming-star-'")).firstMatch
-        if star.exists && star.isHittable {
-            let before = star.value as? String
-            star.tap(); sleep(1)
-            XCTAssertNotEqual(star.value as? String, before); star.tap()
+        XCTAssertFalse(app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'upcoming-star-'")).firstMatch.exists)
+        if let row = rows.allElementsBoundByIndex.first(where: { $0.isHittable }) {
+            row.press(forDuration: 0.8)
+            let toggle = app.buttons["schedule-toggle-favorite"]
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            let previous = toggle.label
+            toggle.tap()
+            row.press(forDuration: 0.8)
+            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            XCTAssertNotEqual(toggle.label, previous)
+            toggle.tap()
         }
     }
 }

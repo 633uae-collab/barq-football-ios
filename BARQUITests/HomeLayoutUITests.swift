@@ -3,7 +3,7 @@ import XCTest
 final class HomeLayoutUITests: XCTestCase {
     func testArabicStarredPagesSwipeBothWaysAndFindANextMatchOutsideFavoriteLeagues() throws {
         let app = XCUIApplication.fotiq()
-        let clubs: [[String: Any]] = [("Barcelona", 529), ("Dender", 6215)].map { name, id in
+        let clubs: [[String: Any]] = [("Barcelona", 529), ("Dender", 6215), ("Liverpool", 40)].map { name, id in
             ["id": id, "name": name, "logo": "https://media.api-sports.io/football/teams/\(id).png"]
         }
         let data = try JSONSerialization.data(withJSONObject: clubs)
@@ -24,8 +24,23 @@ final class HomeLayoutUITests: XCTestCase {
         XCTAssertTrue(game.isHittable)
         XCTAssertTrue(elements["home-live-card"].firstMatch.frame.contains(game.frame))
         XCTAssertFalse(elements["schedule-league-145"].firstMatch.exists)
+        let dots = elements["club-page-position"].firstMatch
+        XCTAssertTrue(dots.isHittable)
+        XCTAssertTrue(elements["home-live-card"].firstMatch.frame.contains(dots.frame))
+        let secondPosition = dots.value as? String
+        hero.swipeRight()
+        let next = elements["hero-club-40"].firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        XCTAssertNotEqual(dots.value as? String, secondPosition)
+        XCTAssertTrue(elements["schedule-league-39"].firstMatch.waitForExistence(timeout: 15))
+        XCTAssertTrue(elements["upcoming-row-1557453"].firstMatch.isHittable)
+        XCTAssertFalse(elements["upcoming-star-1557453"].firstMatch.exists)
+        let nextGame = elements.matching(NSPredicate(format: "identifier IN %@", ["hero-page-1635658", "hero-page-1557459"])).firstMatch
+        XCTAssertTrue(nextGame.waitForExistence(timeout: 15))
         let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "Arabic starred club with next kickoff"; shot.lifetime = .keepAlways; add(shot)
+        shot.name = "Arabic home paging preview"; shot.lifetime = .keepAlways; add(shot)
+        hero.swipeLeft()
+        XCTAssertTrue(elements["hero-club-6215"].firstMatch.waitForExistence(timeout: 10))
         hero.swipeLeft()
         XCTAssertTrue(empty.waitForExistence(timeout: 10))
         XCTAssertTrue(elements["hero-club-529"].firstMatch.isHittable)
