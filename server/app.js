@@ -118,7 +118,12 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     const leaders = {};
     let pages = 1;
     for (let page = 1; page <= pages; page++) {
-      const result = await get('/players', { team, league, season, page }, 21600000);
+      let result;
+      try { result = await get('/players', { team, league, season, page }, 21600000); }
+      catch (error) {
+        if (!schedules?.leaders || !(error instanceof ServiceError)) throw error;
+        return res.json(await schedules.leaders(team, league, season));
+      }
       pages = Number.isInteger(result.pages) ? result.pages : 1;
       for (const entry of result.data) {
         const stat = entry.statistics?.find(s => s.team?.id === team && s.league?.id === league && s.league?.season === season);
@@ -147,7 +152,12 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   });
   app.get('/api/standings/:id', async (req, res) => {
     const leagueId = id(req.params.id), season = await currentSeason(leagueId, req.query.season);
-    const r = await get('/standings', { league: leagueId, season }, 3600000);
+    let r;
+    try { r = await get('/standings', { league: leagueId, season }, 3600000); }
+    catch (error) {
+      if (!schedules?.standings || !(error instanceof ServiceError)) throw error;
+      return res.json(await schedules.standings(leagueId, season));
+    }
     res.json({ league: r.data[0]?.league, groups: r.data[0]?.league?.standings || [], stale: r.stale });
   });
   for (const kind of ['topscorers', 'topassists']) app.get(`/api/${kind}/:id`, async (req, res) => {

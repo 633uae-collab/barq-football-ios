@@ -72,6 +72,36 @@ function lists(matches) {
   const sorted = [...new Map(matches.map(m => [m.id, m])).values()].sort(sortTime);
   return { next: sorted.filter(m => !finalStatus.has(m.status.short)), last: sorted.filter(m => finalStatus.has(m.status.short)).reverse() };
 }
+// ESPN formationPlace is a tactical role number, not an index in a pitch row.
+function lineupGrid(starters, formation) {
+  const widths = [1, ...String(formation || '').split('-').map(Number)];
+  const rows = new Map();
+  if (!widths.every(n => Number.isInteger(n) && n > 0) ||
+      widths.reduce((a, b) => a + b, 0) !== starters.length) return rows;
+  const placed = starters.map(player => {
+    const role = player.position?.name || '';
+    const depth = /Goalkeeper/i.test(role) ? 0 : /Defender|Back|Sweeper/i.test(role) ? 1 :
+      /Defensive Midfield/i.test(role) ? 2 : /Attacking Midfield/i.test(role) ? 4 :
+      /Midfield/i.test(role) ? 3 : /Forward|Striker|Wing/i.test(role) ? 5 : undefined;
+    const side = /Left/i.test(role) ? (/Cent(er|re)/i.test(role) ? -1 : -2) :
+      /Right/i.test(role) ? (/Cent(er|re)/i.test(role) ? 1 : 2) : 0;
+    return { player, depth, side };
+  });
+  if (placed.some(p => p.depth == null)) return rows;
+  placed.sort((a, b) => a.depth - b.depth);
+  let start = 0;
+  for (const [row, width] of widths.entries()) {
+    const end = start + width;
+    if (placed[end] && placed[end].depth === placed[end - 1].depth) return new Map();
+    const line = placed.slice(start, end).sort((a, b) => a.side - b.side);
+    line.forEach((p, index) => {
+      if (!line.some(other => other !== p && other.side === p.side))
+        rows.set(p.player, (row + 1) + ':' + (index + 1));
+    });
+    start = end;
+  }
+  return rows;
+}
 function details(body, expected) {
   const m = fixture(body.header);
   if (!m || m.id !== expected) throw unavailable();
@@ -95,21 +125,17 @@ function details(body, expected) {
     const side = ref(r.team), players = (r.roster || []).filter(p => p.athlete?.displayName);
     const format = p => ({ player: { name: p.athlete.displayName,
       id: externalId(p.athlete.id) ? OFFSET + Number(p.athlete.id) : undefined,
-      photo: externalId(p.athlete.id) ? p.athlete.headshot?.href : undefined,
+      photo: externalId(p.athlete.id) ? (p.athlete.headshot?.href || p.media?.headshot?.href ||
+        `https://a.espncdn.com/i/headshots/soccer/players/full/${Number(p.athlete.id)}.png`) : undefined,
       number: /^\d+$/.test(p.jersey) ? +p.jersey : undefined,
       pos: p.position?.abbreviation } });
     const starters = players.filter(p => p.starter === true);
+    const grid = lineupGrid(starters, r.formation);
     if (side && starters.length === 11) lineups.push({ team: side, formation: r.formation,
       status: r.confirmed === false ? 'expected' : (r.confirmed === true || m.status.short !== 'NS' ? 'official' : undefined),
       startXI: starters.map(p => {
-        const entry = format(p), slots = [1, ...String(r.formation || '').split('-').map(Number)];
-        let place = Number(p.formationPlace);
-        if (slots.every(n => Number.isInteger(n) && n > 0) && slots.reduce((a,b) => a+b, 0) === starters.length && Number.isInteger(place) && place >= 1 && place <= starters.length) {
-          for (let i = 0; i < slots.length; i++) {
-            if (place <= slots[i]) { entry.player.grid = (i + 1) + ':' + place; break; }
-            place -= slots[i];
-          }
-        }
+        const entry = format(p);
+        entry.player.grid = grid.get(p);
         return entry;
       }), substitutes: players.filter(p => p.starter === false).map(format) });
   }
@@ -136,8 +162,8 @@ class ScheduleFallback {
     this.pending.set(key, request);
     return request;
   }
-  async read(path) {
-    const response = await this.fetch(base + path, { signal: AbortSignal.timeout(10500), redirect: 'error',
+  async read(path, endpoint = base) {
+    const response = await this.fetch(endpoint + path, { signal: AbortSignal.timeout(10500), redirect: 'error',
       headers: { accept: 'application/json' } });
     if (!response.ok) { await response.body?.cancel(); throw unavailable(); }
     return response.json();
@@ -185,6 +211,49 @@ class ScheduleFallback {
       const all = boards.flatMap(b => b.matches).filter(m => m.league.id === id);
       if (!all.length && !dates.length) throw unavailable();
       return { league: { id, name: league.name }, ...lists(all), ...this.meta() };
+    });
+  }
+  async leaders(teamId, leagueId, season) {
+    const league = leagueById.get(leagueId), external = reverseTeams.get(teamId) || externalId(teamId - OFFSET);
+    if (!league || !external) throw unavailable();
+    return this.cached(`leaders/${teamId}/${leagueId}/${season}`, 3600000, async () => {
+      const body = await this.read(`${league.slug}/teams/${external}/roster?enable=stats&season=${season}`);
+      if (team(body.team)?.id !== teamId || body.season?.year !== season || !Array.isArray(body.athletes)) throw unavailable();
+      const leaders = {};
+      for (const athlete of body.athletes) {
+        const position = { F: 'attack', M: 'midfield', D: 'defence' }[athlete.position?.abbreviation];
+        const id = externalId(athlete.id);
+        if (!position || !id || !athlete.displayName) continue;
+        const stats = (athlete.statistics?.splits?.categories || []).flatMap(c => c.stats || []);
+        const value = name => stats.find(s => s.name === name && Number.isFinite(s.value))?.value;
+        const apps = value('appearances');
+        if (!(apps > 0)) continue;
+        const candidate = { id: OFFSET + id, name: athlete.displayName, apps, goals: value('totalGoals'),
+          assists: value('goalAssists'), rating: value('averageRating'),
+          photo: athlete.headshot?.href || `https://a.espncdn.com/i/headshots/soccer/players/full/${id}.png` };
+        const score = p => position === 'attack' ? (p.goals ?? 0) : position === 'midfield' ? (p.assists ?? 0) : p.apps;
+        const previous = leaders[position];
+        if (!previous || score(candidate) > score(previous) || (score(candidate) === score(previous) && apps > previous.apps))
+          leaders[position] = candidate;
+      }
+      return { team: teamId, league: leagueId, season, leaders, ...this.meta() };
+    });
+  }
+  async standings(leagueId, season) {
+    const league = leagueById.get(leagueId);
+    if (!league) throw unavailable();
+    return this.cached(`standings/${leagueId}/${season}`, 900000, async () => {
+      const body = await this.read(`${league.slug}/standings?season=${season}`, 'https://site.api.espn.com/apis/v2/sports/soccer/');
+      const external = /~l:(\d+)$/.exec(body.uid || '')?.[1];
+      if (identities.leagues[external]?.[0] !== leagueId || body.season?.year !== season) throw unavailable();
+      const groups = (body.children || []).map(group => (group.standings?.entries || []).flatMap(entry => {
+        const value = name => entry.stats?.find(s => s.name === name && Number.isFinite(s.value))?.value;
+        const club = team(entry.team), rank = value('rank'), points = value('points');
+        if (!club || !Number.isInteger(rank) || !Number.isInteger(points)) return [];
+        return [{ team: club, rank, points, group: group.name, goalsDiff: value('pointDifferential'),
+          all: { played: value('gamesPlayed'), goals: { for: value('pointsFor'), against: value('pointsAgainst') } } }];
+      })).filter(group => group.length);
+      return { league: { id: leagueId, name: league.name, season }, groups, ...this.meta() };
     });
   }
   async match(id) {
