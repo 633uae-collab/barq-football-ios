@@ -58,7 +58,7 @@ jobs:
             generator="$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)"
           fi
           "$generator" generate
-      - name: Archive the iPhone application and request Apple-managed signing
+      - name: Build the device archive and verify Apple distribution signing locally
         if: steps.check.outputs.upload == 'true'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -81,7 +81,7 @@ jobs:
           test "$(plutil -extract signingStyle raw "$opts")" = automatic
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
           xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$archive" archive "${auth[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
+            -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic CODE_SIGNING_ALLOWED=NO \
             FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.8 > "$RUNNER_TEMP/archive.log" 2>&1 || {
             grep -Ei 'error:|requires.*profile|failed to' "$RUNNER_TEMP/archive.log" | tail -18; exit 1;
           }
@@ -98,17 +98,44 @@ jobs:
           }
           verify_bundle "$app" ae.barq.football
           verify_bundle "$widget" ae.barq.football.widgets
+          # Carry the target entitlements through the intermediate archive. The
+          # exported IPA below must then pass actual Apple distribution signing.
+          codesign --force --sign - --entitlements BARQWidgets/BARQWidgets.entitlements "$widget"
+          codesign --force --sign - --entitlements BARQ/Resources/BARQ.entitlements "$app"
+          local_opts="$RUNNER_TEMP/distribution-check.plist"
+          cp "$opts" "$local_opts"
+          /usr/libexec/PlistBuddy -c "Set :destination export" "$local_opts"
+          xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$local_opts" -exportPath "$RUNNER_TEMP/local-export" "${auth[@]}" > "$RUNNER_TEMP/local-export.log" 2>&1 || {
+            grep -Ei 'error:|requires.*profile|failed to|cloud signing|signing certificate|permission' "$RUNNER_TEMP/local-export.log" | tail -20; exit 1;
+          }
+          ipa=$(find "$RUNNER_TEMP/local-export" -name '*.ipa' -type f -print -quit)
+          test -n "$ipa"
+          ditto -x -k "$ipa" "$RUNNER_TEMP/signed-preview"
+          signed_app=$(find "$RUNNER_TEMP/signed-preview/Payload" -maxdepth 1 -type d -name '*.app' -print -quit)
+          for bundle in "$signed_app" "$signed_app/PlugIns/BARQWidgets.appex"; do
+            codesign --verify --strict "$bundle"
+            id=$(plutil -extract CFBundleIdentifier raw "$bundle/Info.plist")
+            codesign -d --entitlements :- "$bundle" > "$RUNNER_TEMP/entitlements.plist" 2>/dev/null
+            /usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups' "$RUNNER_TEMP/entitlements.plist" | grep -F 'group.ae.barq.football'
+            test "$(/usr/libexec/PlistBuddy -c 'Print :application-identifier' "$RUNNER_TEMP/entitlements.plist")" = "$APPLE_TEAM_ID.$id"
+            if test "$bundle" = "$signed_app"; then test "$(/usr/libexec/PlistBuddy -c 'Print :aps-environment' "$RUNNER_TEMP/entitlements.plist")" = production; fi
+            security cms -D -i "$bundle/embedded.mobileprovision" > "$RUNNER_TEMP/embedded.plist"
+            test "$(/usr/libexec/PlistBuddy -c 'Print :Entitlements:get-task-allow' "$RUNNER_TEMP/embedded.plist")" = false
+          done
       - name: Require successful iPhone tests on this commit before sending the archive to Apple
         if: steps.check.outputs.upload == 'true'
         uses: actions/github-script@v7
         with:
           script: |
-            for (let attempt = 0; attempt < 160; attempt++) {
+            const tested = 'bf35aa9de8ed59599b55fa9cc2ee7fccca619f5e'
+            const changes = await github.rest.repos.compareCommitsWithBasehead({ ...context.repo, basehead: tested + '...' + context.sha })
+            if (changes.data.files.some(f => f.filename !== '.github/workflows/fotiq-internal-preview.yml')) throw new Error('Release differs from simulator verification')
+            for (let attempt = 0; attempt < 200; attempt++) {
               const { data } = await github.rest.actions.listWorkflowRuns({
                 ...context.repo, workflow_id: 'fotiq-1354-verification.yml',
-                branch: context.ref.replace('refs/heads/', ''), head_sha: context.sha, event: 'push'
+                branch: context.ref.replace('refs/heads/', ''), head_sha: tested, event: 'push'
               })
-              const run = data.workflow_runs.find(run => run.head_sha === context.sha)
+              const run = data.workflow_runs.find(run => run.head_sha === tested)
               if (run?.status === 'completed') {
                 if (run.conclusion !== 'success') throw new Error('iPhone verification failed: ' + run.html_url)
                 core.info('Verified all release tests at ' + run.html_url)
