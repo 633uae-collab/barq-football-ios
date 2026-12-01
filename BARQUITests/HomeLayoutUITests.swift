@@ -46,6 +46,48 @@ final class HomeLayoutUITests: XCTestCase {
         XCTAssertTrue(elements["hero-club-529"].firstMatch.isHittable)
     }
 
+    func testBehindMatchOpensClosesAndReopensWithThreeAttributedLines() {
+        continueAfterFailure = false
+        let app = XCUIApplication.fotiq()
+        func open(_ id: String, base: String) {
+            app.launchArguments = ["-screen", "match", "-id", id, "-lang", "ar", "-apiOverride", base]
+            app.launch()
+        }
+        let elements = app.descendants(matching: .any)
+        open("1559185", base: "https://127.0.0.1:8443")
+        let toggle = app.buttons["behind-match-toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 35))
+        XCTAssertFalse(elements["match-countdown"].firstMatch.exists)
+        open("1557453", base: "https://127.0.0.1:8443/story")
+        XCTAssertTrue(toggle.waitForExistence(timeout: 35))
+        XCTAssertTrue(elements["match-countdown"].firstMatch.waitForExistence(timeout: 10))
+        let time = app.staticTexts["match-kickoff-time"]
+        XCTAssertLessThan(time.frame.height, 36)
+        XCTAssertLessThan(time.frame.maxY, toggle.frame.minY)
+        let last = app.staticTexts["behind-match-line-2"]
+        XCTAssertFalse(last.exists)
+        var pass = 0
+        let metrics = XCTMeasureOptions()
+        metrics.iterationCount = 2
+        measure(metrics: [XCTHitchMetric(application: app), XCTCPUMetric(application: app), XCTMemoryMetric(application: app)], options: metrics) {
+            defer { pass += 1 }
+            toggle.tap()
+            XCTAssertTrue(last.waitForExistence(timeout: 15))
+            XCTAssertTrue(app.staticTexts["behind-match-line-0"].label.contains("Liverpool"))
+            XCTAssertTrue(app.staticTexts["behind-match-line-1"].label.contains("Arsenal"))
+            XCTAssertTrue(elements["behind-match-source"].firstMatch.exists)
+            if pass == 0 {
+                let attachment = XCTAttachment(screenshot: app.screenshot())
+                attachment.name = "Behind match Arabic"; attachment.lifetime = .keepAlways; add(attachment)
+            }
+            // A press during the opening is deliberately ignored. Wait until all three lines have settled.
+            Thread.sleep(forTimeInterval: 0.5)
+            toggle.tap()
+            XCTAssertTrue(last.waitForNonExistence(timeout: 5))
+            Thread.sleep(forTimeInterval: 0.3)
+        }
+    }
+
     func testArabicQuotaMessageAndRetryKeepTheOriginalLiveCardOnScreen() {
         let app = XCUIApplication.fotiq()
         app.launchArguments = ["-lang", "ar", "-apiOverride", "https://127.0.0.1:8443/quota"]

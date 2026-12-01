@@ -39,7 +39,23 @@ class Handler(BaseHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(b'{"error":"LOCAL_REQUEST_BUDGET"}')
             return
-        if url.path == "/api/fixtures":
+        if url.path == "/story/api/match/1557453":
+            # Keep the captured teams and lineups. Move only the fixture clock/state
+            # to the next UAE 00:15 so the midnight label and final-day timer are exercised.
+            now = datetime.now(gulf)
+            kickoff = now.replace(hour=0, minute=15, second=0, microsecond=0)
+            if kickoff <= now:
+                kickoff += timedelta(days=1)
+            body = dict(by_id[1557453])
+            body.update(events=[], statistics=[], match=dict(body["match"], ts=int(kickoff.timestamp()),
+                date=kickoff.isoformat(), status={"short": "NS"}, goals={"home": None, "away": None}))
+        elif url.path.startswith("/story/api/h2h/"):
+            body = {"fixtures": []}
+        elif url.path.startswith("/story/api/standings/"):
+            body = {"groups": []}
+        elif url.path.startswith("/story/api/team/"):
+            body = {"transfers": []}
+        elif url.path == "/api/fixtures":
             day = parse_qs(url.query)["date"][0]
             rows = [row for row in calendar_rows if row["date"][:10] == day]
             body = {"date": day, "fixtures": rows, "stale": False}

@@ -29,7 +29,13 @@ struct MatchCenterView: View {
         ScrollView {
             LoadState(value: d, error: error, retry: load) { d in
                 VStack(spacing: 16) {
-                    Scoreboard(f: d.match)
+                    VStack(spacing: 4) {
+                        Scoreboard(f: d.match)
+                        if HomeFeed.notStarted.contains(d.match.status.short) && d.match.kickoff > Date() {
+                            BehindMatchView(detail: d)
+                                .id(d.match.id)
+                        }
+                    }
                     GlassEffectContainer(spacing: 8) {
                         ScrollView(.horizontal) {
                             HStack(spacing: 8) {
@@ -99,7 +105,10 @@ struct MatchCenterView: View {
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(refreshSeconds))
-                if d?.match.isLive == true || replay { await load(); if let detail = d, !replay { await LiveActivities.update(detail) } }
+                if let f = d?.match, f.isLive || replay || (f.status.short == "NS" && (0...7200).contains(Date().timeIntervalSince(f.kickoff))) {
+                    await load()
+                    if let detail = d, !replay { await LiveActivities.update(detail) }
+                }
             }
         }
     }
@@ -141,12 +150,34 @@ struct Scoreboard: View {
             }.buttonStyle(.plain)
             HStack(alignment: .top) {
                 team(f.home)
-                VStack(spacing: 8) {
-                    FixtureScore(f: f).font(.system(size: 44, weight: .heavy, design: .rounded)).monospacedDigit()
-                        .contentTransition(.numericText())
-                    StatusBadge(f: f)
+                VStack(spacing: 5) {
+                    if f.isLive || f.isDone {
+                        FixtureScore(f: f)
+                            .font(.title2.weight(.semibold)).monospacedDigit()
+                            .lineLimit(1).contentTransition(.numericText())
+                        StatusBadge(f: f)
+                    } else if f.status.short == "NS" {
+                        HStack(spacing: 4) {
+                            Image(systemName: "clock")
+                                .font(.caption.weight(.medium))
+                                .frame(width: 20, height: 20)
+                                .background(.thinMaterial, in: Circle())
+                                .accessibilityHidden(true)
+                            Text(verbatim: HomeFeed.uaeTime(f.kickoff))
+                                .font(.headline.weight(.semibold)).monospacedDigit()
+                                .lineLimit(1).accessibilityIdentifier("match-kickoff-time")
+                        }
+                        .fixedSize(horizontal: true, vertical: false)
+                        MatchCountdown(fixture: f, identifier: "match-countdown")
+                    } else if f.status.short == "TBD" {
+                        Text("التوقيت غير مؤكد").font(.caption)
+                    } else {
+                        Text(verbatim: f.status.long ?? f.status.short).font(.caption)
+                    }
                     Text(Fmt.dateLabel(f.kickoff)).font(.caption2).foregroundStyle(.secondary)
                 }
+                .multilineTextAlignment(.center)
+                .layoutPriority(1)
                 team(f.away)
             }
             HStack(spacing: 14) {

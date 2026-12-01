@@ -273,13 +273,11 @@ struct FavoriteHeroCard: View {
             }
         } else {
             VStack(spacing: 4) {
-                // Per-second countdown for users. Under UI tests (FOTIQ_UI_TEST=1) it ticks every 30 s: a 1 s re-render of the glass hero
-                // kept the app from ever going idle for XCUITest when a favourite kicked off within the hero window (same issue as LivePill).
                 if f.status.short == "TBD" {
                     Text("التوقيت غير مؤكد").font(.caption)
                 } else {
-                    LaunchPreparedCountdown(kickoff: f.kickoff).font(HomeMatchFont.matchValue)
-                    Text("على البداية").font(.caption2).foregroundStyle(.secondary)
+                    MatchCountdown(fixture: f, identifier: "hero-countdown")
+                        .font(HomeMatchFont.matchValue)
                 }
                 kickoff
                 Text("بتوقيت الإمارات").font(.caption2).foregroundStyle(.secondary)

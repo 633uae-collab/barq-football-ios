@@ -11,6 +11,68 @@ final class HomeFeedTests: XCTestCase {
     }
     func favs(_ ids: Int...) -> HomeFeed.Favorites { .init(teams: Set(ids.map { 100 + $0 })) }
 
+    @MainActor
+    func testCountdownOnlyForAConfirmedFixtureInItsLast24Hours() {
+        let kickoff = fx(1, inMin: 1440)
+        XCTAssertFalse(MatchCountdown.isVisible(kickoff, now: now.addingTimeInterval(-1)))
+        XCTAssertTrue(MatchCountdown.isVisible(kickoff, now: now))
+        XCTAssertTrue(MatchCountdown.isVisible(kickoff, now: kickoff.kickoff.addingTimeInterval(-1)))
+        XCTAssertFalse(MatchCountdown.isVisible(kickoff, now: kickoff.kickoff))
+        XCTAssertFalse(MatchCountdown.isVisible(kickoff, now: kickoff.kickoff.addingTimeInterval(1)))
+        for status in ["TBD", "PST", "CANC", "1H", "FT"] {
+            XCTAssertFalse(MatchCountdown.isVisible(fx(1, inMin: 30, status: status), now: now))
+        }
+    }
+
+    func testBehindMatchUsesTheTwoClubsAndAnEarlierPlayedMeeting() {
+        let current = fx(7, inMin: 60)
+        var last = current
+        last.id = 10; last.ts -= 86400; last.status.short = "FT"
+        last.home = current.away; last.away = current.home
+        last.goals = Goals(home: 2, away: 0)
+        let detail = MatchDetail(match: current, events: [], lineups: [], statistics: [])
+        var unrelated = last
+        unrelated.id = 11; unrelated.home.id = 999; unrelated.home.name = "Wrong club"; unrelated.ts += 60
+        var later = last
+        later.id = 12; later.ts = current.ts + 86400; later.goals = Goals(home: 9, away: 0)
+        let text = BehindMatch.story(detail, history: [unrelated, current, later, last], table: nil, now: now)
+        XCTAssertEqual(text?.lines.count, 3)
+        XCTAssertEqual(text?.lines.first, L.f("فاز %@ على %@ في آخر مواجهة مسجّلة بينهما بنتيجة %@ مقابل %@.", current.away.name, current.home.name, "2", "0"))
+    }
+
+    func testStoryCacheSharesConcurrentRequestsAndReopens() async {
+        actor Counter { var calls = 0; func mark() { calls += 1 } }
+        let count = Counter()
+        let cache = MatchStoryCache { _, _ in
+            await count.mark()
+            return MatchStory(lines: ["a", "b", "c"], source: "Test", sourceDate: nil, url: nil)
+        }
+        let detail = MatchDetail(match: fx(9, inMin: 120), events: [], lineups: [], statistics: [])
+        async let a = cache.story(for: detail, now: now)
+        async let b = cache.story(for: detail, now: now)
+        let pair = await (a,b)
+        XCTAssertEqual(pair.0, pair.1)
+        _ = await cache.story(for: detail, now: now.addingTimeInterval(60))
+        let calls = await count.calls
+        XCTAssertEqual(calls, 1)
+    }
+
+    func testEditorialMatchUsesTeamsCompetitionAndUTCDateAndRejectsExpiredNews() throws {
+        let file = try XCTUnwrap(Bundle.main.url(forResource: "match-briefs", withExtension: "json"))
+        let brief = try XCTUnwrap(try JSONDecoder().decode([MatchBrief].self, from: Data(contentsOf: file)).first)
+        let when = try XCTUnwrap(BehindMatch.day("2026-12-02"))
+        var match = fx(1, inMin: 100); match.ts = Int(when.timeIntervalSince1970) + 20 * 3600
+        match.league.id = 39; match.home.id = 55; match.away.id = 42
+        XCTAssertEqual(brief.story(for: match, now: when, english: false)?.lines.count, 3)
+        match.ts += 86400
+        XCTAssertNil(brief.story(for: match, now: when, english: false))
+        match.ts -= 86400; match.league.id = 2
+        XCTAssertNil(brief.story(for: match, now: when, english: false))
+        let news = MatchBrief(home: 55, away: 42, league: 2, utcDay: "2026-12-02", published: "2026-11-01",
+                              source: "Club", kind: "news", fixtureId: 1, url: brief.url, ar: brief.ar, en: brief.en)
+        XCTAssertNil(news.story(for: match, now: when, english: false))
+    }
+
     func testStarredClubPagePrefersLiveThenItsNearestScheduledMatchAcrossCompetitions() {
         let club = 529
         func fixture(_ id: Int, _ minutes: Double, _ status: String, _ competition: Int) -> Fixture {

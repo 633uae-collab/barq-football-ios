@@ -1,0 +1,42 @@
+[
+  {
+    "home": 55,
+    "away": 42,
+    "league": 39,
+    "utcDay": "2026-12-02",
+    "published": "2026-10-19",
+    "source": "Brentford FC",
+    "url": "https://www.brentfordfc.com/en/news/first-team-brentford-arsenal-manchester-city-newcastle-united-tv-december-2026",
+    "ar": [
+      "يعود أرسنال إلى الملعب الذي أفلت فيه الفوز من يده الموسم الماضي.",
+      "يومها أدرك كين لويس بوتر التعادل لبرنتفورد بضربة رأس في الشوط الثاني، لتنتهي المباراة بهدف لكل فريق.",
+      "فهل يجد أرسنال هذه المرة جوابًا للكرات العالية التي أعادت برنتفورد إلى اللقاء؟"
+    ],
+    "en": [
+      "Arsenal return to the ground where a lead slipped away last season.",
+      "Keane Lewis-Potter headed Brentford level in the second half of that 1–1 draw.",
+      "Can Arsenal deal with the aerial threat that brought Brentford back into that game?"
+    ],
+    "kind": "history"
+  },
+  {
+    "home": 529,
+    "away": 530,
+    "league": 140,
+    "utcDay": "2026-12-02",
+    "kind": "history",
+    "published": "2026-04-14",
+    "source": "FC Barcelona",
+    "url": "https://www.fcbarcelona.com/en/football/first-team/news/4487663/atletico-madrid-1-2-3-2-fc-barcelona-heroic-effort",
+    "ar": [
+      "في أبريل الماضي، سجّل لامين يامال وفيران توريس أمام أتلتيكو مدريد وأعادا برشلونة إلى سباق التأهل الأوروبي.",
+      "فاز برشلونة إيابًا بهدفين لهدف، لكن أتلتيكو حسم ربع النهائي بثلاثة أهداف مقابل هدفين في مجموع المباراتين.",
+      "ويلتقيان هذه المرة في الدوري، حيث يكفي الفوز بالمباراة نفسها لحصد النقاط الثلاث."
+    ],
+    "en": [
+      "In April, Lamine Yamal and Ferran Torres scored against Atlético to revive Barcelona’s European hopes.",
+      "Barça won the return leg 2–1, but Atlético advanced from the quarterfinal 3–2 on aggregate.",
+      "This time they meet in the league, where winning on the night is enough for all three points."
+    ]
+  }
+]

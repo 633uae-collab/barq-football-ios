@@ -158,33 +158,44 @@ struct LaunchPreparedPlayerPhoto: View {
     }
 }
 
-/// Avoid periodic SwiftUI updates while the prepared destination is covered.
-struct LaunchPreparedCountdown: View {
-    let kickoff: Date
-    @State private var ticking = LaunchGate.open
+/// Only the native timer text ticks. The layout needs updates at two boundaries.
+struct MatchCountdown: View {
+    let fixture: Fixture
+    let identifier: String
+    @State private var ready = LaunchGate.open
+
+    static func isVisible(_ fixture: Fixture, now: Date) -> Bool {
+        let remaining = fixture.kickoff.timeIntervalSince(now)
+        return fixture.status.short == "NS" && remaining > 0 && remaining <= 86_400
+    }
+
     var body: some View {
-        Group {
-            if ticking {
-                TimelineView(.periodic(from: .now, by: 60)) { context in
-                    let days = max(0, Int(kickoff.timeIntervalSince(context.date)) / 86400)
-                    if days > 0 {
-                        Text(kickoff, style: .relative)
-                    } else {
-                        Text(timerInterval: Date.distantPast...kickoff, countsDown: true, showsHours: true)
-                            .multilineTextAlignment(.center)
+        let end = fixture.kickoff
+        TimelineView(.explicit([Date.distantPast, end.addingTimeInterval(-86_400), end])) { _ in
+            let now = Date()
+            if Self.isVisible(fixture, now: now) {
+                VStack(spacing: 1) {
+                    Text("على البداية").font(.caption2).foregroundStyle(.secondary)
+                    Group {
+                        if ready {
+                            Text(timerInterval: now...end, countsDown: true, showsHours: true)
+                        } else {
+                            Text(verbatim: HomeFeed.countdown(to: end, now: now))
+                        }
                     }
+                    .font(.footnote.weight(.semibold)).monospacedDigit()
+                    .lineLimit(1).fixedSize(horizontal: true, vertical: false)
+                    .environment(\.layoutDirection, .leftToRight)
                 }
-            } else {
-                Text(verbatim: HomeFeed.countdown(to: kickoff, now: Date()))
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier(identifier)
             }
         }
-        .environment(\.layoutDirection, .leftToRight)
-        .accessibilityIdentifier("hero-countdown")
         .task {
-            guard !ticking else { return }
+            guard !ready else { return }
             await LaunchGate.wait()
             guard !Task.isCancelled else { return }
-            ticking = true
+            ready = true
         }
     }
 }
