@@ -64,13 +64,10 @@ struct BehindMatchView: View {
                         .clipShape(.rect(cornerRadius: 20)).allowsHitTesting(false)
                 }
             }
-            .background {
-                Color.clear
-                    .frame(width: expanded ? nil : 132, height: expanded ? nil : 24)
-                    .glassEffect(expanded ? .regular : .identity, in: .rect(cornerRadius: 20))
-                    .glassEffectID("behind-match-glass", in: glass)
-                    .allowsHitTesting(false)
-            }
+            .frame(maxWidth: expanded ? .infinity : 160)
+            .glassEffect(expanded ? .regular : .identity, in: .rect(cornerRadius: 20))
+            .glassEffectID("behind-match-glass", in: glass)
+            .frame(maxWidth: .infinity)
         }
         .sensoryFeedback(.impact(weight: .light, intensity: 0.35), trigger: press)
         .task(id: phase) {
