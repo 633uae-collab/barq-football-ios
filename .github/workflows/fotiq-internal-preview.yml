@@ -1,4 +1,4 @@
-name: FOTIQ internal TestFlight 1.0.0 (135.7)
+name: FOTIQ internal TestFlight 1.0.0 (135.8)
 on:
   push:
     branches: [codex/fotiq-home-135-4]
@@ -9,9 +9,21 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: fotiq-internal-upload-135-7
+  group: fotiq-internal-upload-135-8
   cancel-in-progress: false
 jobs:
+  access:
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - name: Verify current Apple access for the internal preview
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: node ci/internal-preview.mjs preflight
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 150
@@ -24,7 +36,7 @@ jobs:
         with:
           script: |
             const repo = context.repo
-            const source = 'b8aa3502b19a9fc7d41fa25101e1381f1e3bff57'
+            const source = 'd40c4758bf37775ad0f33814ae30f671b68d60c0'
             const { data: diff } = await github.rest.repos.compareCommitsWithBasehead({ ...repo, basehead: source + "..." + context.sha })
             const signingFiles = ['.github/workflows/fotiq-internal-preview.yml', 'ci/internal-preview.mjs']
             if (diff.status !== 'ahead' || diff.merge_base_commit.sha !== source ||
@@ -32,7 +44,7 @@ jobs:
               throw new Error('Signing commit must only add signing configuration to the tested source')
             }
             for (;;) {
-              const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: 46602203035 })
+              const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: 46681464794 })
               if (run.head_sha !== source || run.head_branch !== 'codex/fotiq-home-135-4' ||
                   run.path !== '.github/workflows/fotiq-1354-verification.yml') {
                 throw new Error('Unexpected verification source or workflow')
@@ -49,7 +61,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: home-iphone-results
-          run-id: 46602203035
+          run-id: 46681464794
           github-token: ${{ github.token }}
           path: simulator-report
       - name: Summarize the tested application
@@ -60,7 +72,7 @@ jobs:
             grep -E 'error: -\[|XCTAssert.*failed|measured \[|Executed [0-9]+ tests?, with|Test Case .*BehindMatch.* (passed|failed)' "$report" | tail -32 || true
           fi
   internal:
-    needs: verify
+    needs: [verify, access]
     if: github.repository == '633uae-collab/barq-football-ios' && github.event.repository.private == false && github.ref == 'refs/heads/codex/fotiq-home-135-4'
     runs-on: macos-26-intel
     timeout-minutes: 115
@@ -82,14 +94,14 @@ jobs:
           dir="$RUNNER_TEMP/fotiq-signing"
           mkdir "$dir"
           openssl genrsa -out "$dir/signing.pem" 2048
-          openssl req -new -key "$dir/signing.pem" -subj '/CN=FOTIQ Internal 135.7' -out "$dir/FOTIQ-135-7.certSigningRequest"
+          openssl req -new -key "$dir/signing.pem" -subj '/CN=FOTIQ Internal 135.8' -out "$dir/FOTIQ-135-8.certSigningRequest"
           openssl pkey -in "$dir/signing.pem" -pubout -outform DER -out "$dir/public.der"
       - name: Provide only the public signing request for the Account Holder
         if: steps.check.outputs.upload == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: public-certificate-request
-          path: ${{ runner.temp }}/fotiq-signing/FOTIQ-135-7.certSigningRequest
+          path: ${{ runner.temp }}/fotiq-signing/FOTIQ-135-8.certSigningRequest
           retention-days: 1
           if-no-files-found: error
       - name: Match the issued distribution certificate and both App Store profiles
@@ -118,7 +130,7 @@ jobs:
           for bundle, suffix in [('ae.barq.football', 'App'), ('ae.barq.football.widgets', 'Widgets')]:
               anchor = '        PRODUCT_BUNDLE_IDENTIFIER: ' + bundle + '\n'
               assert s.count(anchor) == 1
-              s = s.replace(anchor, anchor + '        PROVISIONING_PROFILE_SPECIFIER: "FOTIQ Internal 135.7 ' + suffix + '"\n')
+              s = s.replace(anchor, anchor + '        PROVISIONING_PROFILE_SPECIFIER: "FOTIQ Internal 135.8 ' + suffix + '"\n')
           p.write_text(s.replace('CODE_SIGN_STYLE: Automatic', 'CODE_SIGN_STYLE: Manual'))
           PYPROJECT
           "$generator" generate
@@ -163,15 +175,15 @@ jobs:
           done
           /usr/libexec/PlistBuddy -c 'Set :signingStyle manual' "$opts"
           /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' "$opts"
-          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football string FOTIQ Internal 135.7 App' "$opts"
-          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football.widgets string FOTIQ Internal 135.7 Widgets' "$opts"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football string FOTIQ Internal 135.8 App' "$opts"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football.widgets string FOTIQ Internal 135.8 Widgets' "$opts"
           fingerprint=$(openssl x509 -in "$dir/apple.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
           test "${#fingerprint}" = 40
           /usr/libexec/PlistBuddy -c "Add :signingCertificate string $fingerprint" "$opts"
           archive="$RUNNER_TEMP/FOTIQ.xcarchive"
           xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="iPhone Distribution" \
-            FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.7 > "$RUNNER_TEMP/archive.log" 2>&1 || {
+            FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.8 > "$RUNNER_TEMP/archive.log" 2>&1 || {
             grep -Ei 'error:|requires.*profile|failed to' "$RUNNER_TEMP/archive.log" | tail -15; exit 1;
           }
           app="$archive/Products/Applications/BARQ.app"
@@ -180,10 +192,10 @@ jobs:
             bundle="$1"
             test "$(plutil -extract CFBundleIdentifier raw "$bundle/Info.plist")" = "$2"
             test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist")" = "1.0.0"
-            test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "135.7"
+            test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "135.8"
             executable=$(plutil -extract CFBundleExecutable raw "$bundle/Info.plist")
             lipo "$bundle/$executable" -verify_arch arm64
-            printf '%s\n' "Verified $2 for iPhone: 1.0.0 (135.7), arm64"
+            printf '%s\n' "Verified $2 for iPhone: 1.0.0 (135.8), arm64"
           }
           verify_bundle "$app" ae.barq.football
           verify_bundle "$widget" ae.barq.football.widgets

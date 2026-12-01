@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const appId = '6840616070';
-const buildNumber = '135.7';
+const buildNumber = '135.8';
 const origin = 'https://api.appstoreconnect.apple.com';
 const emailDigest = 'e7c2eacefeed42cccb92794f65823d179b0037fcc3624c8086bf2b60679d9d1a';
 const key = process.env.ASC_KEY_P8 ? createPrivateKey(process.env.ASC_KEY_P8) : null;
@@ -13,8 +13,8 @@ async function api(path, body) {
   const url = new URL(path, origin);
   if (url.origin !== origin) throw new Error('Unexpected API origin');
   const now = Math.floor(Date.now() / 1000);
-  const header = enc({ alg: 'ES256', kid: process.env.ASC_KEY_ID, typ: 'JWT' });
-  const claims = enc({ iss: process.env.ASC_ISSUER_ID, iat: now, exp: now + 120, aud: 'appstoreconnect-v1' });
+  const header = enc({ alg: 'ES256', kid: process.env.ASC_KEY_ID.trim(), typ: 'JWT' });
+  const claims = enc({ iss: process.env.ASC_ISSUER_ID.trim(), iat: now, exp: now + 120, aud: 'appstoreconnect-v1' });
   const unsigned = header + '.' + claims;
   const signature = sign('sha256', Buffer.from(unsigned), {key, dsaEncoding: 'ieee-p1363'}).toString('base64url');
   const res = await fetch(url, { method: body ? 'POST' : 'GET', redirect: 'error', signal: AbortSignal.timeout(30000),
@@ -71,7 +71,7 @@ async function distributionMaterials() {
   console.log('Waiting for distribution certificate matching this runner’s CSR');
   let cert = await matchingDistributionCert();
   if (!cert) {
-    const csrContent = readFileSync(directory + '/FOTIQ-135-7.certSigningRequest', 'utf8');
+    const csrContent = readFileSync(directory + '/FOTIQ-135-8.certSigningRequest', 'utf8');
     try {
       await api('/v1/certificates', {data: {type: 'certificates', attributes: {certificateType: 'IOS_DISTRIBUTION', csrContent}}});
     } catch (error) {
@@ -91,7 +91,7 @@ async function distributionMaterials() {
     const ids = await list('/v1/bundleIds?filter[identifier]=' + bundle);
     const target = ids.find(b => b.attributes.identifier === bundle);
     if (!target) throw new Error('Missing Apple bundle registration for ' + bundle);
-    const name = 'FOTIQ Internal 135.7 ' + suffix;
+    const name = 'FOTIQ Internal 135.8 ' + suffix;
     const query = '/v1/profiles?filter[name]=' + encodeURIComponent(name) + '&include=certificates,bundleId';
     async function matchingProfile() {
       const result = await api(query);
