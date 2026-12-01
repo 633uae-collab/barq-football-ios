@@ -122,3 +122,34 @@ test('player search uses profiles without a guessed league or season and preserv
     : new Response(JSON.stringify({ errors: [], response: [] }), { headers: { 'content-type': 'application/json' } }));
   assert.equal((await failing.request('/api/search?q=haaland')).status, 503);
 });
+
+test('one vote per match and installation, retries and changes preserve totals', async t => {
+  const upcoming = structuredClone(fixture);
+  upcoming.fixture.status.short = 'NS';
+  upcoming.fixture.timestamp = Math.floor(Date.now() / 1000) + 7200;
+  const h = await harness(t, async () => Response.json({ response: [upcoming] }));
+  const path = '/api/match/' + upcoming.fixture.id + '/votes';
+  const voter = require('node:crypto').randomUUID();
+  const put = choice => h.request(path, { method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ voter, choice }) });
+  assert.deepEqual((await h.request(path)).body.counts, {home: 0, draw: 0, away: 0});
+  assert.equal((await put('other')).status, 400);
+  await Promise.all([put('home'), put('home')]);
+  assert.equal((await put('draw')).status, 200);
+  assert.deepEqual((await h.request(path)).body.counts, {home: 0, draw: 1, away: 0});
+  assert.equal((await h.request('/api/match/1/votes')).body.counts.draw, 0);
+});
+
+test('key players are ranked by role within the requested club, competition and season across pages', async t => {
+  const row = (id, team, position, rating) => ({player: {id, name: 'Player '+id, photo: 'player-'+id},
+    statistics: [{team: {id: team}, league: {id: 39, season: 2025}, games: {position, rating, appearences: 12}}]});
+  const h = await harness(t, async url => Response.json({paging: {total: 2}, response:
+    new URL(url).searchParams.get('page') === '1' ? [row(1,40,'Attacker','7.6'),row(2,42,'Attacker','9.5')] :
+      [row(3,40,'Attacker','8.1'),row(4,40,'Defender','7.1')]}));
+  const response = await h.request('/api/match-leaders/40?league=39&season=2025');
+  assert.equal(response.status, 200);
+  assert.equal(response.body.leaders.attack.id, 3);
+  assert.equal(response.body.leaders.defence.id, 4);
+  assert.equal(response.body.leaders.midfield, undefined);
+  assert.equal(response.body.leaders.attack.goals, undefined);
+});

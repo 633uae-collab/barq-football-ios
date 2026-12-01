@@ -79,13 +79,61 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   const matchDetail = async fixtureId => {
     const r = await get('/fixtures', { id: fixtureId, timezone: TZ });
     const f = r.data[0]; if (!f) throw new ServiceError('MATCH_NOT_FOUND', 404);
-    const detail = { match: N.fixture(f), events: f.events || [], lineups: f.lineups || [],
+    const detail = { match: N.fixture(f), events: f.events || [], lineups: (f.lineups || []).map(l => ({ ...l, status: l.status ?? "official" })),
       statistics: f.statistics || [], fetchedAt: r.fetchedAt, stale: r.stale };
     observations?.record(detail);
     return detail;
   };
   app.get('/api/match/:id', async (req, res) => {
     res.json(await matchDetail(id(req.params.id)));
+  });
+  app.get('/api/match/:id/votes', (req, res) => {
+    const fixture = id(req.params.id);
+    const counts = { home: 0, draw: 0, away: 0 };
+    for (const row of storage.q('SELECT choice, count(*) AS n FROM match_votes WHERE fixture=? GROUP BY choice', [fixture]))
+      counts[row.choice] = row.n;
+    res.json({ counts, sessionOnly: storageMode === 'preview' });
+  });
+  app.put('/api/match/:id/votes', async (req, res) => {
+    const fixture = id(req.params.id);
+    const { voter, choice } = req.body || {};
+    if (typeof voter !== 'string' || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(voter) ||
+        !['home','draw','away'].includes(choice)) throw new ServiceError('INVALID_VOTE', 400);
+    let detail;
+    try {
+      detail = await matchDetail(fixture);
+    } catch (err) {
+      if (!schedules || !(fixture >= OFFSET || ['PLAN_LIMIT','LOCAL_REQUEST_BUDGET'].includes(err.code))) throw err;
+      detail = await schedules.match(fixture, today());
+    }
+    if (detail.match.id !== fixture || detail.match.status.short !== 'NS' || detail.match.ts * 1000 <= Date.now())
+      throw new ServiceError('VOTING_CLOSED', 409);
+    storage.db.run('INSERT INTO match_votes(fixture,voter,choice) VALUES(?,?,?) ON CONFLICT(fixture,voter) DO UPDATE SET choice=excluded.choice',
+      [fixture, voter.toLowerCase(), choice]);
+    res.json({ ok: true });
+  });
+  app.get('/api/match-leaders/:team', async (req, res) => {
+    const team = id(req.params.team), league = id(req.query.league);
+    const season = await currentSeason(league, req.query.season);
+    const leaders = {};
+    let pages = 1;
+    for (let page = 1; page <= pages; page++) {
+      const result = await get('/players', { team, league, season, page }, 21600000);
+      pages = Number.isInteger(result.pages) ? result.pages : 1;
+      for (const entry of result.data) {
+        const stat = entry.statistics?.find(s => s.team?.id === team && s.league?.id === league && s.league?.season === season);
+        const games = stat?.games, player = entry.player;
+        const position = { Attacker: 'attack', Midfielder: 'midfield', Defender: 'defence' }[games?.position];
+        if (!position || !player?.id || !player.name || !(games.appearences > 0)) continue;
+        const rating = games.rating == null ? null : Number(games.rating);
+        const item = { id: player.id, name: player.name, photo: player.photo, rating: Number.isFinite(rating) ? rating : null,
+          goals: stat.goals?.total, assists: stat.goals?.assists, apps: games.appearences };
+        const old = leaders[position];
+        if (!old || (item.rating ?? -1) > (old.rating ?? -1) ||
+            (item.rating === old.rating && item.apps > old.apps)) leaders[position] = item;
+      }
+    }
+    res.json({ team, league, season, leaders });
   });
   app.get('/api/h2h/:home/:away', async (req, res) => {
     const r = await get('/fixtures/headtohead', { h2h: `${id(req.params.home)}-${id(req.params.away)}`, last: 10 }, 3600000);

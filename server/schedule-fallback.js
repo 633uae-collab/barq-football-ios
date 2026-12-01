@@ -76,6 +76,9 @@ function details(body, expected) {
   const m = fixture(body.header);
   if (!m || m.id !== expected) throw unavailable();
   m.venue ||= body.gameInfo?.venue?.fullName;
+  m.referee = body.gameInfo?.officials?.find(o => /^referee$/i.test(o.position?.name || ''))?.displayName;
+  const broadcasts = body.header?.competitions?.[0]?.broadcasts || [];
+  m.broadcast = [...new Set(broadcasts.flatMap(b => b.names || [b.media?.shortName]).filter(Boolean))].join(' · ') || undefined;
   const ref = raw => [m.home, m.away].find(t => t.id === (identities.teams[raw?.id] || OFFSET + Number(raw?.id)));
   const events = [];
   for (const e of body.keyEvents || []) {
@@ -90,11 +93,25 @@ function details(body, expected) {
   const lineups = [];
   for (const r of body.rosters || []) {
     const side = ref(r.team), players = (r.roster || []).filter(p => p.athlete?.displayName);
-    const format = p => ({ player: { name: p.athlete.displayName, number: /^\d+$/.test(p.jersey) ? +p.jersey : undefined,
+    const format = p => ({ player: { name: p.athlete.displayName,
+      id: externalId(p.athlete.id) ? OFFSET + Number(p.athlete.id) : undefined,
+      photo: externalId(p.athlete.id) ? p.athlete.headshot?.href : undefined,
+      number: /^\d+$/.test(p.jersey) ? +p.jersey : undefined,
       pos: p.position?.abbreviation } });
     const starters = players.filter(p => p.starter === true);
     if (side && starters.length === 11) lineups.push({ team: side, formation: r.formation,
-      startXI: starters.map(format), substitutes: players.filter(p => p.starter === false).map(format) });
+      status: r.confirmed === false ? 'expected' : (r.confirmed === true || m.status.short !== 'NS' ? 'official' : undefined),
+      startXI: starters.map(p => {
+        const entry = format(p), slots = [1, ...String(r.formation || '').split('-').map(Number)];
+        let place = Number(p.formationPlace);
+        if (slots.every(n => Number.isInteger(n) && n > 0) && slots.reduce((a,b) => a+b, 0) === starters.length && Number.isInteger(place) && place >= 1 && place <= starters.length) {
+          for (let i = 0; i < slots.length; i++) {
+            if (place <= slots[i]) { entry.player.grid = (i + 1) + ':' + place; break; }
+            place -= slots[i];
+          }
+        }
+        return entry;
+      }), substitutes: players.filter(p => p.starter === false).map(format) });
   }
   const statistics = (body.boxscore?.teams || []).filter(r => ref(r.team) && r.statistics?.length).map(r => ({
     team: ref(r.team), statistics: r.statistics.filter(s => s.label && s.displayValue != null).map(s => ({ type: s.label, value: s.displayValue }))
