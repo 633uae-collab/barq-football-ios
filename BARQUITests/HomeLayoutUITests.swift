@@ -126,9 +126,11 @@ final class HomeLayoutUITests: XCTestCase {
         XCTAssertGreaterThan(rail.frame.width, card.frame.width * 0.80)
         XCTAssertGreaterThanOrEqual(first.frame.height, 44)
         rail.swipeLeft()
+        XCTAssertTrue(second.waitForExistence(timeout: 15))
         XCTAssertTrue(second.isHittable)
         XCTAssertFalse(first.isHittable)
         rail.swipeRight()
+        XCTAssertTrue(first.waitForExistence(timeout: 15))
         XCTAssertTrue(first.isHittable)
         let row = all["upcoming-row-1557453"].firstMatch
         XCTAssertTrue(row.waitForExistence(timeout: 30), app.debugDescription)

@@ -21,72 +21,6 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: node ci/internal-preview.mjs preflight
-  verify:
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      actions: read
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          persist-credentials: false
-      - name: Verify the simulator-tested application trees and regression baseline
-        shell: bash
-        run: |
-          set -euo pipefail
-          native=a43f4b1b77b92d49c09740545471642856f0dc88
-          baseline=b8aa3502b19a9fc7d41fa25101e1381f1e3bff57
-          git diff --exit-code 672568ddcc22acd62802c705d4cdcb16837a0880 HEAD -- BARQ BARQWidgets Shared project.yml BARQTests BARQUITests
-          git diff --exit-code "$native" HEAD -- BARQ BARQWidgets Shared project.yml backend-addons server BARQTests
-          test "$(git diff --name-only "$baseline" HEAD -- BARQ BARQWidgets Shared project.yml backend-addons server BARQTests BARQUITests)" = 'BARQ/Views/BehindMatchView.swift'
-      - name: Require successful baseline regressions and exact-production-source story interaction
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const runs = [
-              [46602203035, 'b8aa3502b19a9fc7d41fa25101e1381f1e3bff57', '.github/workflows/fotiq-1354-verification.yml'],
-              [46677519728, 'a43f4b1b77b92d49c09740545471642856f0dc88', '.github/workflows/behind-match-capture.yml']
-            ]
-            for (const [run_id, sha, path] of runs) {
-              const { data } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id })
-              if (data.head_sha !== sha || data.path !== path || data.conclusion !== 'success') {
-                throw new Error('Required simulator evidence did not pass for the pinned source')
-              }
-            }
-      - name: Read the full current-source iPhone UI result
-        uses: actions/download-artifact@v4
-        with:
-          name: home-iphone-results
-          run-id: 46681464794
-          github-token: ${{ github.token }}
-          path: full-suite
-      - name: Check all seven scenarios and identify the two isolated reruns
-        run: |
-          python3 - <<'PY'
-          import pathlib, re
-          lines = next(pathlib.Path('full-suite').rglob('ui.log')).read_text()
-          outcomes = {name: status for name, status in re.findall(r"Test Case '-\[BARQUITests\.(\w+ \w+)\]' (passed|failed) \(", lines)}
-          rerun = {'HomeLayoutUITests testHomeContainsScrollableClubsSelectedFixturesAndFiveNativeTabs',
-                   'P0OfflineOnboardingUITests testOfflineFirstLaunchCanFinishAndRetainChosenClub'}
-          assert len(outcomes) == 7, outcomes
-          assert {name for name, status in outcomes.items() if status == 'failed'} == rerun, outcomes
-          print('Verified five passes and the exact two scenarios retried on fresh installations.')
-          PY
-      - name: Require both clean-install regression tests to pass on the same app
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const run_id = 46699228767
-            for (;;) {
-              const { data } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id })
-              if (data.head_sha !== '672568ddcc22acd62802c705d4cdcb16837a0880' || data.path !== '.github/workflows/fotiq-isolated-1358.yml') throw new Error('Unexpected clean-install check')
-              if (data.status === 'completed') {
-                if (data.conclusion !== 'success') throw new Error('Clean-install verification failed')
-                break
-              }
-              await new Promise(resolve => setTimeout(resolve, 20000))
-            }
   internal:
     permissions:
       contents: read
@@ -94,7 +28,7 @@ jobs:
     concurrency:
       group: fotiq-internal-upload-135-8
       cancel-in-progress: false
-    needs: [verify, access]
+    needs: access
     if: github.repository == '633uae-collab/barq-football-ios' && github.event.repository.private == false && github.ref == 'refs/heads/codex/fotiq-home-135-4'
     runs-on: macos-26-intel
     timeout-minutes: 115
@@ -164,6 +98,39 @@ jobs:
           }
           verify_bundle "$app" ae.barq.football
           verify_bundle "$widget" ae.barq.football.widgets
+      - name: Require successful iPhone tests on this commit before sending the archive to Apple
+        if: steps.check.outputs.upload == 'true'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            for (let attempt = 0; attempt < 160; attempt++) {
+              const { data } = await github.rest.actions.listWorkflowRuns({
+                ...context.repo, workflow_id: 'fotiq-1354-verification.yml',
+                branch: context.ref.replace('refs/heads/', ''), head_sha: context.sha, event: 'push'
+              })
+              const run = data.workflow_runs.find(run => run.head_sha === context.sha)
+              if (run?.status === 'completed') {
+                if (run.conclusion !== 'success') throw new Error('iPhone verification failed: ' + run.html_url)
+                core.info('Verified all release tests at ' + run.html_url)
+                return
+              }
+              await new Promise(resolve => setTimeout(resolve, 20000))
+            }
+            throw new Error('No successful full iPhone test result for this commit')
+      - name: Upload the verified archive for internal TestFlight
+        if: steps.check.outputs.upload == 'true'
+        env: *asc
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$ASC_KEY_P8" > "$key"
+          unset ASC_KEY_P8
+          auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
+          archive="$RUNNER_TEMP/FOTIQ.xcarchive"
+          opts="$RUNNER_TEMP/internal-export.plist"
+          test "$(plutil -extract testFlightInternalTestingOnly raw "$opts")" = true
           xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$opts" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" > "$RUNNER_TEMP/export.log" 2>&1 || {
             grep -Ei 'error:|requires.*profile|failed to|cloud signing|signing certificate|error [0-9]+' "$RUNNER_TEMP/export.log" | tail -20; exit 1;
           }

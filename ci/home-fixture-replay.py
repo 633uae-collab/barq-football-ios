@@ -84,8 +84,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-server = ThreadingHTTPServer(("127.0.0.1", 8443), Handler)
+class ReplayServer(ThreadingHTTPServer):
+    def get_request(self):
+        # A preconnected simulator socket must not block the accept loop while
+        # another session is waiting to send its TLS ClientHello.
+        sock, address = super().get_request()
+        sock.settimeout(10)
+        return context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), address
+
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 context.load_cert_chain(*sys.argv[1:3])
-server.socket = context.wrap_socket(server.socket, server_side=True)
+server = ReplayServer(("127.0.0.1", 8443), Handler)
 server.serve_forever()

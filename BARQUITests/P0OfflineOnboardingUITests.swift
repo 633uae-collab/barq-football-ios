@@ -24,20 +24,26 @@ final class P0OfflineOnboardingUITests: XCTestCase {
         let competition = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'ob-comp-'")).firstMatch
         XCTAssertTrue(competition.waitForExistence(timeout: 10))
         let leagueID = String(competition.identifier.dropFirst("ob-comp-".count))
-        element("ob-comp-" + leagueID).tap()
+        let league = element("ob-comp-" + leagueID)
+        league.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "on"), object: league)], timeout: 15), .completed)
         element("ob-next").tap()
         XCTAssertTrue(element("ob-start").waitForExistence(timeout: 10))
         XCTAssertTrue(competition.waitForExistence(timeout: 10))
         let cupID = String(competition.identifier.dropFirst("ob-comp-".count))
-        element("ob-comp-" + cupID).tap()
+        let cup = element("ob-comp-" + cupID)
+        cup.tap()
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == %@", "on"), object: cup)], timeout: 15), .completed)
         element("ob-start").tap()
         XCTAssertTrue(element("home-notifications").waitForExistence(timeout: 20))
         app.terminate()
         app.launchArguments = ["-lang", "ar", "-apiOverride", "https://127.0.0.1:9", "-startTab", "favorites"]
         app.launch()
         XCTAssertTrue(app.staticTexts[clubName].firstMatch.waitForExistence(timeout: 30))
-        XCTAssertTrue(element("favorite-competition-" + leagueID).exists)
-        XCTAssertTrue(element("favorite-competition-" + cupID).exists)
+        XCTAssertTrue(element("favorite-competition-" + leagueID).waitForExistence(timeout: 15))
+        XCTAssertTrue(element("favorite-competition-" + cupID).waitForExistence(timeout: 15))
         XCTAssertFalse(element("ob-title").exists)
     }
 }
