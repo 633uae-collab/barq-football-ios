@@ -316,7 +316,7 @@ struct CompetitionMatchesCard: View {
                 UpcomingRow(f: fixture)
             }
         }
-        .padding(.horizontal, 10)
+        .padding(.horizontal, 8)
         .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
@@ -331,7 +331,7 @@ struct UpcomingRow: View {
     var body: some View {
         let starred = store.savedMatches.contains(f.id)
         NavigationLink(value: Route.match(f.id)) {
-            HStack(spacing: 4) {
+            HStack(spacing: 3) {
                 team(f.home, isHome: true)
                 VStack(spacing: 1) {
                     if f.isLive || f.isDone {
@@ -341,7 +341,7 @@ struct UpcomingRow: View {
                         Text("القادمة").font(.caption).foregroundStyle(.secondary)
                         Text(HomeFeed.uaeTime(f.kickoff)).font(HomeMatchFont.matchValue)
                     } else { StatusBadge(f: f) }
-                }.frame(minWidth: 64)
+                }.frame(minWidth: 52)
                 team(f.away, isHome: false)
             }
             .frame(minHeight: 44).contentShape(.rect)
@@ -372,7 +372,7 @@ struct UpcomingRow: View {
         return f.status.long ?? L.s("حالة المباراة")
     }
     private func team(_ team: TeamRef, isHome: Bool) -> some View {
-        HStack(spacing: 5) {
+        HStack(spacing: 4) {
             if !isHome { RemoteImage(url: team.logo, size: 23) }
             Text(verbatim: team.name)
                 .font(HomeMatchFont.team)
