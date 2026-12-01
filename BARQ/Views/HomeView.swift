@@ -16,7 +16,6 @@ struct HomeView: View {
     @State private var refreshGeneration = 0
     @State private var checkedCurrentDay = false
     @State private var schedule: [HomeFeed.ScheduleDay] = []
-    @State private var showLaterDays = false
     @State private var stars: [StarPlayer]?
     @State private var footprintDetail: MatchDetail?
     @State private var lineupsReady: Set<Int> = []
@@ -107,6 +106,7 @@ struct HomeView: View {
     @ViewBuilder private var feedContent: some View {
         FavoritesHero(matches: today + overnight + tomorrow + leagueSchedules.values.flatMap { $0 },
                       lineupsReady: lineupsReady, clubs: store.favTeams, now: now, refresh: refreshGeneration) { adding = true }
+            .padding(.top, 6)
         if let e = error {
             EmptyState(symbol: "wifi.exclamationmark", title: "تعذر التحميل", message: LocalizedStringKey(e))
             if loaded { Text("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة").font(.footnote).foregroundStyle(.secondary) }
@@ -118,24 +118,17 @@ struct HomeView: View {
                 Label("اختر الدوريات والبطولات من المفضلة", systemImage: "trophy")
             }.buttonStyle(.glass)
         } else {
-            let tomorrowStart = HomeFeed.gulfCalendar.startOfDay(for: now.addingTimeInterval(86_400))
-            let nearDays = schedule.prefix { $0.id <= tomorrowStart }
-            ForEach(nearDays) { day in scheduleDay(day) }
-            if nearDays.count < schedule.count {
-                if nearDays.isEmpty && checkedCurrentDay && error == nil && scheduleError == nil {
-                    Text("لا توجد مباريات اليوم أو غداً ضمن اختياراتك").font(.subheadline).foregroundStyle(.secondary)
-                }
-                Button {
-                    showLaterDays.toggle()
-                } label: {
-                    Label(showLaterDays ? "عرض أقل" : "عرض المزيد",
-                          systemImage: showLaterDays ? "chevron.up" : "chevron.down")
-                        .font(.subheadline.weight(.medium)).frame(minHeight: 32)
-                }
-                .buttonStyle(.glass)
-                .accessibilityIdentifier("schedule-toggle-later")
-                if showLaterDays {
-                    ForEach(schedule.dropFirst(nearDays.count)) { day in scheduleDay(day) }
+            // A lazy stack must measure a day as one stable child. Variable sibling counts
+            // (a floating title followed by nested ForEach cards) left gaps during fast scrolling.
+            ForEach(schedule) { day in
+                VStack(alignment: .leading, spacing: 10) {
+                    Text(verbatim: HomeFeed.dayTitle(day.id, now: now))
+                        .font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityAddTraits(.isHeader)
+                        .accessibilityIdentifier("schedule-day-\(HomeFeed.dayKey(from: day.id))")
+                    ForEach(day.competitions) { competition in
+                        CompetitionMatchesCard(group: competition, meta: store.competitionsByID[competition.id], language: store.lang)
+                    }
                 }
             }
             if let scheduleError, error == nil {
@@ -151,18 +144,6 @@ struct HomeView: View {
         }
         ForEach(store.homeSections.filter { $0 != "carousel" && $0 != "upcoming" }, id: \.self) { key in
             if loaded { section(key) }
-        }
-    }
-
-    private func scheduleDay(_ day: HomeFeed.ScheduleDay) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(verbatim: HomeFeed.dayTitle(day.id, now: now))
-                .font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityAddTraits(.isHeader)
-                .accessibilityIdentifier("schedule-day-\(HomeFeed.dayKey(from: day.id))")
-            ForEach(day.competitions) { competition in
-                CompetitionMatchesCard(group: competition, meta: store.competitionsByID[competition.id], language: store.lang)
-            }
         }
     }
 

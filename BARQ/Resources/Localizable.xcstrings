@@ -1,9 +1,6 @@
 {
   "sourceLanguage": "ar",
   "strings": {
-    "مباريات الغد": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Tomorrow’s matches"}}}},
-    "عرض أقل": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Show less"}}}},
-    "لا توجد مباريات اليوم أو غداً ضمن اختياراتك": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No matches today or tomorrow in your selected competitions"}}}},
     "جدول النادي": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Club fixtures"}}}},
     "تعذر تحديث جدول النادي": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Couldn’t refresh this club’s fixtures"}}}},
     "لا توجد مباراة قادمة معلنة": {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No upcoming match has been announced"}}}},

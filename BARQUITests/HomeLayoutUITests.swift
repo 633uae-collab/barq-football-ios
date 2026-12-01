@@ -93,7 +93,7 @@ final class HomeLayoutUITests: XCTestCase {
         let leagueHeader = all["schedule-league-39"].firstMatch
         XCTAssertTrue(leagueHeader.exists)
         XCTAssertGreaterThan(row.frame.midY, leagueHeader.frame.midY)
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "schedule-day-", "Today's matches")).firstMatch.exists)
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label == %@", "schedule-day-", "Today")).firstMatch.exists)
         let later = all["upcoming-row-1559185"].firstMatch
         XCTAssertFalse(all["upcoming-row-1490586"].firstMatch.exists)
         XCTAssertFalse(all["favorite-competitions"].firstMatch.exists)
@@ -121,11 +121,6 @@ final class HomeLayoutUITests: XCTestCase {
         let tomorrow = all["upcoming-row-1557459"].firstMatch
         for _ in 0..<4 where !tomorrow.isHittable { visibleContent.swipeUp() }
         XCTAssertTrue(tomorrow.isHittable, "A day heading must have its actual matches while scrolling")
-        let more = app.buttons["schedule-toggle-later"]
-        for _ in 0..<4 where !more.isHittable { visibleContent.swipeUp() }
-        XCTAssertTrue(more.isHittable)
-        XCTAssertFalse(later.exists)
-        more.tap()
         for _ in 0..<6 where !later.isHittable { visibleContent.swipeUp() }
         XCTAssertTrue(later.isHittable, app.debugDescription)
         let laterLeague = all["schedule-league-145"].firstMatch

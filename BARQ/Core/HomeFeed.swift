@@ -82,8 +82,8 @@ enum HomeFeed {
     }
 
     static func dayTitle(_ date: Date, now: Date) -> String {
-        if gulfCalendar.isDate(date, inSameDayAs: now) { return L.s("مباريات اليوم") }
-        if gulfCalendar.isDate(date, inSameDayAs: now.addingTimeInterval(86400)) { return L.s("مباريات الغد") }
+        if gulfCalendar.isDate(date, inSameDayAs: now) { return L.s("اليوم") }
+        if gulfCalendar.isDate(date, inSameDayAs: now.addingTimeInterval(86400)) { return L.s("غداً") }
         return uaeDate(date)
     }
 
