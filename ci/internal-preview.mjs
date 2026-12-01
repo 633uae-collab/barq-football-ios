@@ -91,7 +91,7 @@ async function distributionMaterials() {
     const ids = await list('/v1/bundleIds?filter[identifier]=' + bundle);
     const target = ids.find(b => b.attributes.identifier === bundle);
     if (!target) throw new Error('Missing Apple bundle registration for ' + bundle);
-    const name = 'FOTIQ Internal 135.8 ' + suffix;
+    const name = 'FOTIQ Internal 135.8 R2 ' + suffix;
     const query = '/v1/profiles?filter[name]=' + encodeURIComponent(name) + '&include=certificates,bundleId';
     async function matchingProfile() {
       const result = await api(query);
