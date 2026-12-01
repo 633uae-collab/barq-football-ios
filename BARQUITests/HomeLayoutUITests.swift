@@ -29,9 +29,14 @@ final class HomeLayoutUITests: XCTestCase {
         add(attachment)
     }
 
-    func testMatchTabsScrubInArabic() {
+    func testMatchTabsSelectByTapInArabic() {
         let app = openPickerScreen("match", language: "ar")
-        selectByDrag(in: app, prefix: "match-tab", from: "timeline", to: "stats", rtl: true)
+        let stats = app.buttons["match-tab-stats"]
+        XCTAssertTrue(stats.waitForExistence(timeout: 35))
+        stats.tap()
+        XCTAssertTrue(stats.isSelected)
+        app.buttons["match-tab-timeline"].tap()
+        XCTAssertTrue(app.buttons["match-tab-timeline"].isSelected)
     }
 
     func testNotificationFiltersScrubInEnglish() {

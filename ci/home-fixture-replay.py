@@ -49,6 +49,8 @@ class Handler(BaseHTTPRequestHandler):
             body = dict(by_id[1557453])
             body.update(events=[], statistics=[], match=dict(body["match"], ts=int(kickoff.timestamp()),
                 date=kickoff.isoformat(), status={"short": "NS"}, goals={"home": None, "away": None}))
+        elif url.path.endswith("/votes"):
+            body = {"counts": {"home": 0, "draw": 0, "away": 0}, "sessionOnly": False}
         elif url.path.startswith("/story/api/h2h/"):
             body = {"fixtures": []}
         elif url.path.startswith("/story/api/standings/"):

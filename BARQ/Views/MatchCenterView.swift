@@ -36,9 +36,23 @@ struct MatchCenterView: View {
                                 .id(d.match.id)
                         }
                     }
-                    GlassDragPicker(choices: MCTab.allCases.map {
-                        GlassDragChoice(id: $0, title: $0.title, symbol: $0.symbol)
-                    }, selection: $tab, identifier: "match-tab")
+                    GlassEffectContainer(spacing: 8) {
+                        ScrollView(.horizontal) {
+                            HStack(spacing: 8) {
+                                ForEach(MCTab.allCases, id: \.self) { t in
+                                    Group {
+                                        if tab == t {
+                                            Button { } label: { Label(t.title, systemImage: t.symbol).font(.subheadline) }.buttonStyle(.glassProminent)
+                                        } else {
+                                            Button { withAnimation(.snappy) { tab = t } } label: { Label(t.title, systemImage: t.symbol).font(.subheadline) }.buttonStyle(.glass)
+                                        }
+                                    }
+                                    .accessibilityIdentifier("match-tab-\(t.rawValue)")
+                                    .accessibilityAddTraits(tab == t ? .isSelected : [])
+                                }
+                            }.padding(.horizontal, 2)
+                        }.scrollIndicators(.hidden)
+                    }
                     switch tab {
                     case .timeline:
                         TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)
@@ -51,6 +65,7 @@ struct MatchCenterView: View {
                                     footprintStats = response.players.filter { $0.fixture == d.match.id }
                                 }
                         }
+                        MatchOverview(fixture: d.match).id(d.match.id)
                     case .lineups: LineupSection(lineups: d.lineups)
                     case .stats: StatsSection(stats: d.statistics)
                     case .h2h: H2HSection(home: d.match.home.id, away: d.match.away.id)
@@ -95,7 +110,8 @@ struct MatchCenterView: View {
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(refreshSeconds))
-                if let f = d?.match, f.isLive || replay || (f.status.short == "NS" && (0...7200).contains(Date().timeIntervalSince(f.kickoff))) {
+                guard !Task.isCancelled else { return }
+                if let f = d?.match, f.isLive || replay || (f.status.short == "NS" && (-7200...7200).contains(Date().timeIntervalSince(f.kickoff))) {
                     await load()
                     if let detail = d, !replay { await LiveActivities.update(detail) }
                 }
@@ -107,6 +123,7 @@ struct MatchCenterView: View {
         let path = replay ? "/api/replay/\(fixtureId)/\(replayStep)" : "/api/match/\(fixtureId)"
         do {
             let new: MatchDetail = try await API.shared.get(path)
+            guard !Task.isCancelled else { return }
             if replay { replayStep += 1 }
             var merged = new
             if let old = d, old.match.id == new.match.id {
@@ -147,33 +164,19 @@ struct Scoreboard: View {
                             .lineLimit(1).contentTransition(.numericText())
                         StatusBadge(f: f)
                     } else if f.status.short == "NS" {
-                        HStack(spacing: 4) {
-                            Image(systemName: "clock")
-                                .font(.caption.weight(.medium))
-                                .frame(width: 20, height: 20)
-                                .background(.thinMaterial, in: Circle())
-                                .accessibilityHidden(true)
-                            Text(verbatim: HomeFeed.uaeTime(f.kickoff))
-                                .font(.headline.weight(.semibold)).monospacedDigit()
-                                .lineLimit(1).accessibilityIdentifier("match-kickoff-time")
-                        }
-                        .fixedSize(horizontal: true, vertical: false)
-                        MatchCountdown(fixture: f, identifier: "match-countdown")
+                        MatchKickoff(f: f)
                     } else if f.status.short == "TBD" {
                         Text("التوقيت غير مؤكد").font(.caption)
                     } else {
                         Text(verbatim: f.status.long ?? f.status.short).font(.caption)
                     }
-                    Text(Fmt.dateLabel(f.kickoff)).font(.caption2).foregroundStyle(.secondary)
+                    if f.status.short != "NS" { Text(Fmt.dateLabel(f.kickoff)).font(.caption2).foregroundStyle(.secondary) }
                 }
                 .multilineTextAlignment(.center)
                 .layoutPriority(f.isUpcoming ? 1 : 0)
                 team(f.away)
             }
-            HStack(spacing: 14) {
-                if let v = f.venue { Label(v, systemImage: "sportscourt") }
-                if let r = f.referee { Label(r, systemImage: "whistle") }
-            }.font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+            MatchVoteCard(fixture: f).id(f.id)
         }
         .padding(18)
         .glassEffect(.regular, in: .rect(cornerRadius: 30))
@@ -415,15 +418,24 @@ struct TimelineSection: View {
 /// Lineup drawn on a native pitch using API-Football grid "row:col".
 struct LineupSection: View {
     let lineups: [Lineup]
-    @State private var side = 0
+    @State private var selectedTeam: Int?
     var body: some View {
-        if lineups.count < 2 { EmptyState(symbol: "sportscourt", title: "التشكيلة لم تُعلن بعد", message: "تظهر عادة قبل المباراة بساعة") }
-        else {
+        if let l = lineups.first(where: { $0.team.id == selectedTeam }) ?? lineups.first {
             VStack(spacing: 12) {
-                Picker("الفريق", selection: $side) { Text(lineups[0].team.name).tag(0); Text(lineups[1].team.name).tag(1) }.pickerStyle(.segmented)
-                let l = lineups[side]
-                HStack { RemoteImage(url: l.team.logo, size: 24); Text(l.formation ?? "").font(.headline.monospacedDigit()); Spacer(); if let c = l.coach?.name { Label(c, systemImage: "person.crop.square").font(.caption) } }
-                Pitch(players: l.startXI.map(\.player)).frame(height: 440)
+                if lineups.count > 1 {
+                    Picker("الفريق", selection: Binding(get: { l.team.id }, set: { selectedTeam = $0 })) {
+                        ForEach(lineups, id: \.team.id) { team in Text(team.team.name).tag(team.team.id) }
+                    }.pickerStyle(.segmented)
+                }
+                HStack {
+                    RemoteImage(url: l.team.logo, size: 24)
+                    Text(l.formation ?? "").font(.headline.monospacedDigit())
+                    Text(l.status == "official" ? "تشكيلة رسمية" : l.status == "expected" ? "تشكيلة متوقعة" : "حالة التشكيلة غير مؤكدة")
+                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer()
+                    if let c = l.coach?.name { Label(c, systemImage: "person.crop.square").font(.caption) }
+                }
+                Pitch(players: l.startXI.map(\.player))
                 if let subs = l.substitutes, !subs.isEmpty {
                     SectionHeader(title: "الاحتياط", symbol: "arrow.up.arrow.down")
                     ForEach(subs, id: \.player.name) { s in
@@ -431,37 +443,7 @@ struct LineupSection: View {
                     }
                 }
             }
-        }
-    }
-}
-
-struct Pitch: View {
-    let players: [LineupPlayer.P]
-    var body: some View {
-        GeometryReader { g in
-            let rows = players.compactMap { Int($0.grid?.split(separator: ":").first ?? "") }.max() ?? 5
-            ZStack {
-                RoundedRectangle(cornerRadius: 20).fill(LinearGradient(colors: [.green.opacity(0.55), .green.opacity(0.35)], startPoint: .top, endPoint: .bottom))
-                RoundedRectangle(cornerRadius: 20).stroke(.white.opacity(0.5), lineWidth: 2).padding(6)
-                Rectangle().fill(.white.opacity(0.5)).frame(height: 2)
-                Circle().stroke(.white.opacity(0.5), lineWidth: 2).frame(width: 80)
-                ForEach(players, id: \.name) { p in
-                    let parts = (p.grid ?? "").split(separator: ":").compactMap { Int($0) }
-                    if parts.count == 2 {
-                        let r = parts[0], c = parts[1]
-                        let inRow = players.filter { ($0.grid ?? "").hasPrefix("\(r):") }.count
-                        let y = g.size.height * (1 - (CGFloat(r) - 0.5) / CGFloat(rows))
-                        let x = g.size.width * (CGFloat(c) - 0.5) / CGFloat(max(inRow, 1))
-                        VStack(spacing: 2) {
-                            Text(p.number.map(String.init) ?? "").font(.caption.bold()).frame(width: 30, height: 30)
-                                .glassEffect(.regular.tint(.blue.opacity(0.5)), in: .circle)
-                            Text(p.name.split(separator: " ").last.map(String.init) ?? p.name).font(.system(size: 10, weight: .semibold)).foregroundStyle(.white).lineLimit(1)
-                        }.position(x: x, y: y)
-                    }
-                }
-            }
-        }
-        .environment(\.layoutDirection, .leftToRight)
+        } else { EmptyState(symbol: "sportscourt", title: "التشكيلة لم تُعلن بعد") }
     }
 }
 

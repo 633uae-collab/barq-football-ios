@@ -73,6 +73,7 @@ struct Fixture: Codable, Hashable, Identifiable {
     var status: FixtureStatus
     var venue: String?
     var referee: String?
+    var broadcast: String?
     var league: LeagueRef
     var home: TeamRef
     var away: TeamRef
@@ -155,10 +156,11 @@ struct MatchEvent: Codable, Hashable {
     var comments: String?
 }
 struct LineupPlayer: Codable, Hashable {
-    struct P: Codable, Hashable { var id: Int?; var name: String; var number: Int?; var pos: String?; var grid: String? }
+    struct P: Codable, Hashable { var id: Int?; var name: String; var number: Int?; var pos: String?; var grid: String?; var photo: String? }
     var player: P
 }
 struct Lineup: Codable, Hashable {
+    var status: String?
     var team: TeamRef
     var formation: String?
     var startXI: [LineupPlayer]
