@@ -9,6 +9,8 @@ struct FavoritesHero: View {
     var refresh = 0
     var onAdd: () -> Void
 
+    @ScaledMetric(relativeTo: .body) private var pageHeight: CGFloat = 118
+    @ScaledMetric(relativeTo: .caption) private var lineupHeight: CGFloat = 40
     @State private var selected: Int?
     @State private var calendars: [Int: [Fixture]] = [:]
     @State private var failedClub: Int?
@@ -21,14 +23,14 @@ struct FavoritesHero: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 4) {
             if clubs.isEmpty {
                 HeroEmpty(onAdd: onAdd)
             } else {
                 HStack {
                     if let club = clubs.first(where: { $0.id == current }) {
                         NavigationLink(value: Route.team(club.id)) {
-                            Label("فرقي", systemImage: "star.fill").font(.headline)
+                            Label("فرقي", systemImage: "star.fill").font(.subheadline.weight(.semibold))
                                 .frame(minHeight: 44).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
@@ -47,7 +49,7 @@ struct FavoritesHero: View {
                                     FavoriteHeroCard(f: fixture, lineupsReady: lineupsReady.contains(fixture.id))
                                 } else {
                                     VStack(spacing: 8) {
-                                        Text(verbatim: club.name).font(.headline)
+                                        Text(verbatim: club.name).font(.subheadline.weight(.semibold))
                                         if failedClub == club.id {
                                             Text("تعذر تحديث جدول النادي").font(.subheadline)
                                             Button("إعادة المحاولة") { retry += 1 }.buttonStyle(.glass)
@@ -67,7 +69,7 @@ struct FavoritesHero: View {
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $selected)
                 .scrollIndicators(.hidden)
-                .frame(height: 153)
+                .frame(height: pageHeight + (showsLineup ? lineupHeight : 0))
                 .accessibilityIdentifier("home-hero")
                 .accessibilityValue(Text(verbatim: current.map(String.init) ?? ""))
                 if clubs.count > 1, let index = clubs.firstIndex(where: { $0.id == current }) {
@@ -90,6 +92,11 @@ struct FavoritesHero: View {
             guard let id = current else { return }
             await loadClub(id)
         }
+    }
+
+    private var showsLineup: Bool {
+        guard let current, let fixture = game(current) else { return false }
+        return !fixture.isLive && HomeFeed.heroEligible(fixture, now: now)
     }
 
     private struct Request: Equatable {
@@ -202,12 +209,12 @@ struct FavoriteHeroCard: View {
     let f: Fixture
     let lineupsReady: Bool
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 4) {
             NavigationLink(value: Route.match(f.id)) {
-                VStack(spacing: 8) {
+                VStack(spacing: 4) {
                     HStack {
-                        RemoteImage(url: f.league.logo, fallback: "trophy", size: 20)
-                        Text(f.league.name).font(.caption.weight(.semibold)).lineLimit(1)
+                        RemoteImage(url: f.league.logo, fallback: "trophy", size: 16)
+                        Text(f.league.name).font(.caption2.weight(.semibold)).lineLimit(1)
                         Spacer()
                         if f.isLive {
                             Label("مباشر", systemImage: "dot.radiowaves.left.and.right").font(.caption.bold()).foregroundStyle(.red)
@@ -243,17 +250,17 @@ struct FavoriteHeroCard: View {
     }
 
     func team(_ t: TeamRef) -> some View {
-        VStack(spacing: 6) {
-            RemoteImage(url: t.logo, size: 52)
-            Text(verbatim: t.name).font(.subheadline.bold()).lineLimit(2).multilineTextAlignment(.center)
+        VStack(spacing: 3) {
+            RemoteImage(url: t.logo, size: 38)
+            Text(verbatim: t.name).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity)
     }
 
     @ViewBuilder var center: some View {
         if f.isLive {
-            VStack(spacing: 6) {
-                FixtureScore(f: f).font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
+            VStack(spacing: 3) {
+                FixtureScore(f: f).font(.system(size: 23, weight: .heavy, design: .rounded)).monospacedDigit()
                     .accessibilityIdentifier("hero-score")
                 LivePill(minute: f.status.elapsed, extra: f.status.extra, status: f.status.short)
                 KickoffLabel(date: f.kickoff)
@@ -281,12 +288,13 @@ struct CompetitionMatchesCard: View {
     let language: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 8) {
-                RemoteImage(url: group.league.logo ?? meta?.logo, fallback: "trophy", size: 26)
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(spacing: 6) {
+                RemoteImage(url: group.league.logo ?? meta?.logo, fallback: "trophy", size: 18)
                 Text(verbatim: HomeFeed.leagueName(group.league, meta: meta, language: language))
-                    .font(.headline)
+                    .font(.footnote.weight(.semibold))
             }
+            .padding(.vertical, 3)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("schedule-league-\(group.id)")
             ForEach(group.matches) { fixture in
@@ -294,8 +302,8 @@ struct CompetitionMatchesCard: View {
                 UpcomingRow(f: fixture)
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 5)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 22))
@@ -310,17 +318,17 @@ struct UpcomingRow: View {
         let starred = store.savedMatches.contains(f.id)
         NavigationLink(value: Route.match(f.id)) {
             HStack(spacing: 4) {
-                teamCol(f.home)
-                VStack(spacing: 3) {
+                team(f.home, isHome: true)
+                VStack(spacing: 1) {
                     if f.isLive || f.isDone {
-                        FixtureScore(f: f).font(.headline).monospacedDigit()
                         StatusBadge(f: f)
+                        FixtureScore(f: f).font(.subheadline.bold()).monospacedDigit()
                     } else if HomeFeed.notStarted.contains(f.status.short) {
-                        Text(HomeFeed.uaeTime(f.kickoff)).font(.subheadline.bold()).monospacedDigit()
                         Text("القادمة").font(.caption2).foregroundStyle(.secondary)
+                        Text(HomeFeed.uaeTime(f.kickoff)).font(.subheadline.weight(.semibold)).monospacedDigit()
                     } else { StatusBadge(f: f) }
                 }.frame(minWidth: 64)
-                teamCol(f.away)
+                team(f.away, isHome: false)
             }
             .frame(minHeight: 44).contentShape(.rect)
         }
@@ -349,11 +357,17 @@ struct UpcomingRow: View {
         if f.isDone { return L.s("انتهت") }
         return f.status.long ?? L.s("حالة المباراة")
     }
-    func teamCol(_ t: TeamRef) -> some View {
-        VStack(spacing: 2) {
-            RemoteImage(url: t.logo, size: 38)
-            Text(t.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
-        }.frame(maxWidth: .infinity)
+    private func team(_ team: TeamRef, isHome: Bool) -> some View {
+        HStack(spacing: 5) {
+            if !isHome { RemoteImage(url: team.logo, size: 23) }
+            Text(verbatim: team.name)
+                .font(.caption)
+                .multilineTextAlignment(isHome ? .trailing : .leading)
+                .lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
+            if isHome { RemoteImage(url: team.logo, size: 23) }
+        }
+        .frame(maxWidth: .infinity, alignment: isHome ? .trailing : .leading)
     }
 }
 
