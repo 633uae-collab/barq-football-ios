@@ -41,7 +41,7 @@ struct MatchVoteCard: View {
     let fixture: Fixture
     @State private var result: VoteResult?
     @State private var busy = false
-    @State private var error = false
+    @State private var voteFailed = false
     @AppStorage private var selected: String
     @AppStorage("match-poll-voter") private var voter = ""
 
@@ -68,7 +68,7 @@ struct MatchVoteCard: View {
                         if result.sessionOnly { Text("منذ تشغيل الخدمة").foregroundStyle(.secondary) }
                     }.font(.caption2).monospacedDigit()
                 }
-                if error {
+                if voteFailed {
                     Button("تعذّر تحديث التصويت · إعادة المحاولة") { Task { await refresh() } }
                         .font(.caption2).disabled(busy)
                 }
@@ -87,7 +87,7 @@ struct MatchVoteCard: View {
                     try await API.shared.send("PUT", path, body: ["voter": voter, "choice": key])
                     selected = key
                     await refresh()
-                } catch { error = true }
+                } catch { voteFailed = true }
             }
         } label: {
             VStack(spacing: 3) {
@@ -111,8 +111,8 @@ struct MatchVoteCard: View {
         do {
             let response: VoteResult = try await API.shared.get(path, attempts: 1)
             guard !Task.isCancelled else { return }
-            result = response; error = false
-        } catch { if !Task.isCancelled { error = true } }
+            result = response; voteFailed = false
+        } catch { if !Task.isCancelled { voteFailed = true } }
     }
 }
 
