@@ -44,6 +44,21 @@ jobs:
               }
               await new Promise(resolve => setTimeout(resolve, 30000))
             }
+      - name: Read simulator assertions and interaction metrics
+        if: always()
+        uses: actions/download-artifact@v4
+        with:
+          name: home-iphone-results
+          run-id: 46602203035
+          github-token: ${{ github.token }}
+          path: simulator-report
+      - name: Summarize the tested application
+        if: always()
+        run: |
+          report=$(find simulator-report -name ui.log -print -quit)
+          if test -n "$report"; then
+            grep -E 'error: -\[|XCTAssert.*failed|measured \[|Executed [0-9]+ tests?, with|Test Case .*BehindMatch.* (passed|failed)' "$report" | tail -32 || true
+          fi
   internal:
     needs: verify
     if: github.repository == '633uae-collab/barq-football-ios' && github.event.repository.private == false && github.ref == 'refs/heads/codex/fotiq-home-135-4'
