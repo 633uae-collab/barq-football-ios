@@ -9,6 +9,7 @@ struct FavoritesHero: View {
     var refresh = 0
     var onAdd: () -> Void
 
+    @ScaledMetric(relativeTo: .body) private var pageHeight: CGFloat = 136
     @State private var selected: Int?
     @State private var calendars: [Int: [Fixture]] = [:]
     @State private var failedClub: Int?
@@ -21,7 +22,7 @@ struct FavoritesHero: View {
     }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             if clubs.isEmpty {
                 HeroEmpty(onAdd: onAdd)
             } else {
@@ -39,6 +40,7 @@ struct FavoritesHero: View {
                     Button(action: onAdd) { Image(systemName: "star") }
                         .buttonStyle(.glass).accessibilityLabel("اختيار الأندية").accessibilityIdentifier("hero-add")
                 }
+                .padding(.top, 6)
                 ScrollView(.horizontal) {
                     LazyHStack(spacing: 0) {
                         ForEach(clubs) { club in
@@ -67,7 +69,7 @@ struct FavoritesHero: View {
                 .scrollTargetBehavior(.paging)
                 .scrollPosition(id: $selected)
                 .scrollIndicators(.hidden)
-                .frame(height: 153)
+                .frame(height: pageHeight)
                 .accessibilityIdentifier("home-hero")
                 .accessibilityValue(Text(verbatim: current.map(String.init) ?? ""))
                 if clubs.count > 1, let index = clubs.firstIndex(where: { $0.id == current }) {
@@ -216,9 +218,9 @@ struct FavoriteHeroCard: View {
                         }
                     }
                     HStack(alignment: .top) {
-                        team(f.home)
+                        team(f.home).padding(.top, 8)
                         center.frame(minWidth: 110)
-                        team(f.away)
+                        team(f.away).padding(.top, 8)
                     }
                 }
                 .contentShape(.rect)
@@ -281,9 +283,9 @@ struct CompetitionMatchesCard: View {
     let language: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                RemoteImage(url: group.league.logo ?? meta?.logo, fallback: "trophy", size: 26)
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 7) {
+                RemoteImage(url: group.league.logo ?? meta?.logo, fallback: "trophy", size: 22)
                 Text(verbatim: HomeFeed.leagueName(group.league, meta: meta, language: language))
                     .font(.headline)
             }
@@ -294,7 +296,8 @@ struct CompetitionMatchesCard: View {
                 UpcomingRow(f: fixture)
             }
         }
-        .padding(14)
+        .padding(.horizontal, 13)
+        .padding(.vertical, 9)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background {
             Color.clear.glassEffect(.regular, in: .rect(cornerRadius: 22))
@@ -321,7 +324,7 @@ struct UpcomingRow: View {
                 }.frame(minWidth: 64)
                 teamCol(f.away)
             }
-            .padding(.vertical, 4).contentShape(.rect)
+            .frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(verbatim: "\(f.home.name) × \(f.away.name) · \(statusLabel) · \(resultLabel)"))
@@ -349,8 +352,8 @@ struct UpcomingRow: View {
         return f.status.long ?? L.s("حالة المباراة")
     }
     func teamCol(_ t: TeamRef) -> some View {
-        VStack(spacing: 6) {
-            RemoteImage(url: t.logo, size: 38)
+        VStack(spacing: 2) {
+            RemoteImage(url: t.logo, size: 32)
             Text(t.name).font(.caption.weight(.semibold)).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.8)
         }.frame(maxWidth: .infinity)
     }
@@ -393,7 +396,7 @@ struct AddFavoritesSheet: View {
                 default:
                     ForEach(leagues, id: \.id) { l in
                         toggleRow(on: store.favLeagues.contains(l.id), id: "pick-league-\(l.id)") { store.toggleLeague(l.id) } label: {
-                            HStack { RemoteImage(url: l.logo, fallback: "trophy", size: 26); Text(verbatim: l.name) }
+                            HStack { RemoteImage(url: l.logo, fallback: "trophy", size: 22); Text(verbatim: l.name) }
                         }
                     }
                 }
