@@ -1,5 +1,11 @@
 import SwiftUI
 
+private enum HomeMatchFont {
+    static let team = Font.footnote.weight(.medium)
+    static let league = Font.caption.weight(.semibold)
+    static let matchValue = Font.footnote.weight(.semibold).monospacedDigit()
+}
+
 /// A stable page per starred club, including clubs without a scheduled fixture.
 struct FavoritesHero: View {
     let matches: [Fixture]
@@ -49,7 +55,7 @@ struct FavoritesHero: View {
                                     FavoriteHeroCard(f: fixture, lineupsReady: lineupsReady.contains(fixture.id))
                                 } else {
                                     VStack(spacing: 8) {
-                                        Text(verbatim: club.name).font(.subheadline.weight(.semibold))
+                                        Text(verbatim: club.name).font(HomeMatchFont.team)
                                         if failedClub == club.id {
                                             Text("تعذر تحديث جدول النادي").font(.subheadline)
                                             Button("إعادة المحاولة") { retry += 1 }.buttonStyle(.glass)
@@ -214,7 +220,7 @@ struct FavoriteHeroCard: View {
                 VStack(spacing: 4) {
                     HStack {
                         RemoteImage(url: f.league.logo, fallback: "trophy", size: 16)
-                        Text(f.league.name).font(.caption2.weight(.semibold)).lineLimit(1)
+                        Text(f.league.name).font(HomeMatchFont.league).lineLimit(1)
                         Spacer()
                         if f.isLive {
                             Label("مباشر", systemImage: "dot.radiowaves.left.and.right").font(.caption.bold()).foregroundStyle(.red)
@@ -252,7 +258,7 @@ struct FavoriteHeroCard: View {
     func team(_ t: TeamRef) -> some View {
         VStack(spacing: 3) {
             RemoteImage(url: t.logo, size: 38)
-            Text(verbatim: t.name).font(.caption.weight(.semibold)).lineLimit(2).multilineTextAlignment(.center)
+            Text(verbatim: t.name).font(HomeMatchFont.team).lineLimit(2).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity)
     }
@@ -260,10 +266,10 @@ struct FavoriteHeroCard: View {
     @ViewBuilder var center: some View {
         if f.isLive {
             VStack(spacing: 3) {
-                FixtureScore(f: f).font(.system(size: 23, weight: .heavy, design: .rounded)).monospacedDigit()
+                FixtureScore(f: f).font(HomeMatchFont.matchValue)
                     .accessibilityIdentifier("hero-score")
                 LivePill(minute: f.status.elapsed, extra: f.status.extra, status: f.status.short)
-                KickoffLabel(date: f.kickoff)
+                kickoff
             }
         } else {
             VStack(spacing: 4) {
@@ -272,13 +278,21 @@ struct FavoriteHeroCard: View {
                 if f.status.short == "TBD" {
                     Text("التوقيت غير مؤكد").font(.caption)
                 } else {
-                    LaunchPreparedCountdown(kickoff: f.kickoff)
+                    LaunchPreparedCountdown(kickoff: f.kickoff).font(HomeMatchFont.matchValue)
                     Text("على البداية").font(.caption2).foregroundStyle(.secondary)
                 }
-                KickoffLabel(date: f.kickoff)
+                kickoff
                 Text("بتوقيت الإمارات").font(.caption2).foregroundStyle(.secondary)
             }
         }
+    }
+
+    private var kickoff: some View {
+        VStack(spacing: 1) {
+            Text(verbatim: HomeFeed.uaeDate(f.kickoff)).font(.caption).foregroundStyle(.secondary)
+            Text(verbatim: HomeFeed.uaeTime(f.kickoff)).font(HomeMatchFont.matchValue)
+        }
+        .multilineTextAlignment(.center)
     }
 }
 
@@ -292,9 +306,9 @@ struct CompetitionMatchesCard: View {
             HStack(spacing: 6) {
                 RemoteImage(url: group.league.logo ?? meta?.logo, fallback: "trophy", size: 18)
                 Text(verbatim: HomeFeed.leagueName(group.league, meta: meta, language: language))
-                    .font(.footnote.weight(.semibold))
+                    .font(HomeMatchFont.league)
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, 4)
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("schedule-league-\(group.id)")
             ForEach(group.matches) { fixture in
@@ -322,10 +336,10 @@ struct UpcomingRow: View {
                 VStack(spacing: 1) {
                     if f.isLive || f.isDone {
                         StatusBadge(f: f)
-                        FixtureScore(f: f).font(.subheadline.bold()).monospacedDigit()
+                        FixtureScore(f: f).font(HomeMatchFont.matchValue)
                     } else if HomeFeed.notStarted.contains(f.status.short) {
-                        Text("القادمة").font(.caption2).foregroundStyle(.secondary)
-                        Text(HomeFeed.uaeTime(f.kickoff)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                        Text("القادمة").font(.caption).foregroundStyle(.secondary)
+                        Text(HomeFeed.uaeTime(f.kickoff)).font(HomeMatchFont.matchValue)
                     } else { StatusBadge(f: f) }
                 }.frame(minWidth: 64)
                 team(f.away, isHome: false)
@@ -361,7 +375,7 @@ struct UpcomingRow: View {
         HStack(spacing: 5) {
             if !isHome { RemoteImage(url: team.logo, size: 23) }
             Text(verbatim: team.name)
-                .font(.caption)
+                .font(HomeMatchFont.team)
                 .multilineTextAlignment(isHome ? .trailing : .leading)
                 .lineLimit(2)
                 .fixedSize(horizontal: false, vertical: true)

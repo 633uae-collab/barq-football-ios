@@ -158,8 +158,7 @@ struct LaunchPreparedPlayerPhoto: View {
     }
 }
 
-/// Keep the existing countdown typography and cadence, but avoid periodic
-/// SwiftUI graph work while the prepared destination is covered.
+/// Avoid periodic SwiftUI updates while the prepared destination is covered.
 struct LaunchPreparedCountdown: View {
     let kickoff: Date
     @State private var ticking = LaunchGate.open
@@ -169,7 +168,7 @@ struct LaunchPreparedCountdown: View {
                 TimelineView(.periodic(from: .now, by: 60)) { context in
                     let days = max(0, Int(kickoff.timeIntervalSince(context.date)) / 86400)
                     if days > 0 {
-                        Text(kickoff, style: .relative).font(.subheadline.weight(.semibold))
+                        Text(kickoff, style: .relative)
                     } else {
                         Text(timerInterval: Date.distantPast...kickoff, countsDown: true, showsHours: true)
                             .multilineTextAlignment(.center)
@@ -179,7 +178,6 @@ struct LaunchPreparedCountdown: View {
                 Text(verbatim: HomeFeed.countdown(to: kickoff, now: Date()))
             }
         }
-        .font(.title3.weight(.bold)).monospacedDigit()
         .environment(\.layoutDirection, .leftToRight)
         .accessibilityIdentifier("hero-countdown")
         .task {
