@@ -97,6 +97,11 @@ private actor MatchBriefCatalog {
                 pending = nil
             }
         }
-        return (remote + bundled).lazy.compactMap { $0.story(for: f, now: now, english: L.lang == "en") }.first
+        let candidates = (remote + bundled).filter { $0.home == f.home.id && $0.away == f.away.id && $0.league == f.league.id }
+        let ranked = candidates.sorted {
+            if ($0.kind == "history") != ($1.kind == "history") { return $0.kind != "history" }
+            return $0.published > $1.published
+        }
+        return ranked.lazy.compactMap { $0.story(for: f, now: now, english: L.lang == "en") }.first
     }
 }

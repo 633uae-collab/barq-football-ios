@@ -4,20 +4,21 @@
     "away": 42,
     "league": 39,
     "utcDay": "2026-12-02",
-    "published": "2026-10-19",
+    "fixtureId": 1557489,
+    "kind": "fixtureAnnouncement",
+    "published": "2026-11-20",
     "source": "Brentford FC",
-    "url": "https://www.brentfordfc.com/en/news/first-team-brentford-arsenal-manchester-city-newcastle-united-tv-december-2026",
+    "url": "https://www.brentfordfc.com/en/news/first-team-keith-andrews-igor-thiago-premier-league-suspension",
     "ar": [
-      "يعود أرسنال إلى الملعب الذي أفلت فيه الفوز من يده الموسم الماضي.",
-      "يومها أدرك كين لويس بوتر التعادل لبرنتفورد بضربة رأس في الشوط الثاني، لتنتهي المباراة بهدف لكل فريق.",
-      "فهل يجد أرسنال هذه المرة جوابًا للكرات العالية التي أعادت برنتفورد إلى اللقاء؟"
+      "يدخل برنتفورد مواجهة أرسنال من دون مهاجمه إيغور تياغو، الذي يشمل إيقافه هذه المباراة.",
+      "وأوضح كيث أندروز أن من خياراته نقل أحد لاعبي الطرف إلى قلب الهجوم.",
+      "فمن يشغل المساحة بين قلبي دفاع أرسنال حين يفتقد برنتفورد رأس حربته؟"
     ],
     "en": [
-      "Arsenal return to the ground where a lead slipped away last season.",
-      "Keane Lewis-Potter headed Brentford level in the second half of that 1–1 draw.",
-      "Can Arsenal deal with the aerial threat that brought Brentford back into that game?"
-    ],
-    "kind": "history"
+      "Brentford face Arsenal without striker Igor Thiago, whose suspension covers this fixture.",
+      "Keith Andrews said moving a wide player into the middle was one way to cover the position.",
+      "Who will occupy Arsenal’s centre-backs without Brentford’s usual focal point?"
+    ]
   },
   {
     "home": 529,

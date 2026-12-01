@@ -50,7 +50,7 @@ struct BehindMatchView: View {
                                 .font(.footnote).foregroundStyle(.secondary)
                                 .accessibilityIdentifier("behind-match-empty")
                         } else {
-                            ProgressView().controlSize(.small).accessibilityLabel("تحميل قصة المباراة")
+                            ProgressView().controlSize(.small).frame(minHeight: 72).accessibilityLabel("تحميل قصة المباراة")
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -98,7 +98,8 @@ struct BehindMatchView: View {
             }
         }
         .task(id: StoryRequest(press: press, key: MatchStoryCache.key(detail))) {
-            guard press > 0 else { return }
+            // Warm the fixture while its scoreboard is being read. A quick tap shares the same lookup.
+            if press == 0 { do { try await Task.sleep(for: .milliseconds(200)) } catch { return } }
             let result = await MatchStoryCache.shared.story(for: detail)
             guard !Task.isCancelled else { return }
             story = result; loaded = true

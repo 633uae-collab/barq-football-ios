@@ -40,6 +40,22 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(text?.lines.first, L.f("فاز %@ على %@ في آخر مواجهة مسجّلة بينهما بنتيجة %@ مقابل %@.", current.away.name, current.home.name, "2", "0"))
     }
 
+    func testBehindMatchRequiresAStarterAndADatedTransferFromTheOpponent() {
+        let f = fx(12, inMin: 120)
+        let starters = (1...11).map { LineupPlayer(player: .init(id: $0, name: "P\($0)")) }
+        let side = Lineup(team: f.home, formation: "4-4-2", startXI: starters)
+        let d = MatchDetail(match: f, events: [], lineups: [side], statistics: [])
+        let transfer = Transfer(player: .init(id: 3, name: "Returning Player"), date: "2025-07-01",
+                                in: .init(id: f.home.id), out: .init(id: f.away.id))
+        var club = TeamResponse(team: .init(id: f.home.id, name: f.home.name), transfers: [transfer])
+        XCTAssertEqual(BehindMatch.story(d, history: [], table: nil, clubs: [club], now: now)?.lines.count, 3)
+        XCTAssertTrue(BehindMatch.story(d, history: [], table: nil, clubs: [club], now: now)?.lines.first?.contains("Returning Player") == true)
+        club.transfers?[0].out.id = 999
+        XCTAssertNil(BehindMatch.story(d, history: [], table: nil, clubs: [club], now: now))
+        club.transfers = [transfer]; club.transfers?[0].player.id = 99
+        XCTAssertNil(BehindMatch.story(d, history: [], table: nil, clubs: [club], now: now))
+    }
+
     func testStoryCacheSharesConcurrentRequestsAndReopens() async {
         actor Counter { var calls = 0; func mark() { calls += 1 } }
         let count = Counter()
@@ -61,7 +77,7 @@ final class HomeFeedTests: XCTestCase {
         let file = try XCTUnwrap(Bundle.main.url(forResource: "match-briefs", withExtension: "json"))
         let brief = try XCTUnwrap(try JSONDecoder().decode([MatchBrief].self, from: Data(contentsOf: file)).first)
         let when = try XCTUnwrap(BehindMatch.day("2026-12-02"))
-        var match = fx(1, inMin: 100); match.ts = Int(when.timeIntervalSince1970) + 20 * 3600
+        var match = fx(1, inMin: 100); match.id = 1557489; match.ts = Int(when.timeIntervalSince1970) + 20 * 3600
         match.league.id = 39; match.home.id = 55; match.away.id = 42
         XCTAssertEqual(brief.story(for: match, now: when, english: false)?.lines.count, 3)
         match.ts += 86400
@@ -69,7 +85,7 @@ final class HomeFeedTests: XCTestCase {
         match.ts -= 86400; match.league.id = 2
         XCTAssertNil(brief.story(for: match, now: when, english: false))
         let news = MatchBrief(home: 55, away: 42, league: 2, utcDay: "2026-12-02", published: "2026-11-01",
-                              source: "Club", kind: "news", fixtureId: 1, url: brief.url, ar: brief.ar, en: brief.en)
+                              source: "Club", kind: "news", fixtureId: match.id, url: brief.url, ar: brief.ar, en: brief.en)
         XCTAssertNil(news.story(for: match, now: when, english: false))
     }
 

@@ -153,7 +153,7 @@ struct Scoreboard: View {
                 VStack(spacing: 5) {
                     if f.isLive || f.isDone {
                         FixtureScore(f: f)
-                            .font(.title2.weight(.semibold)).monospacedDigit()
+                            .font(.system(size: 44, weight: .heavy, design: .rounded)).monospacedDigit()
                             .lineLimit(1).contentTransition(.numericText())
                         StatusBadge(f: f)
                     } else if f.status.short == "NS" {
@@ -177,7 +177,7 @@ struct Scoreboard: View {
                     Text(Fmt.dateLabel(f.kickoff)).font(.caption2).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(.center)
-                .layoutPriority(1)
+                .layoutPriority(f.isUpcoming ? 1 : 0)
                 team(f.away)
             }
             HStack(spacing: 14) {

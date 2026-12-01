@@ -20,7 +20,8 @@ struct MatchBrief: Decodable {
         guard f.home.id == home, f.away.id == away, f.league.id == league, utcDay == String(stamp),
               let date = BehindMatch.day(published), date <= now, date <= f.kickoff,
               fixtureId == nil || fixtureId == f.id,
-              kind == "history" || (now.timeIntervalSince(date) <= 7 * 86400 && fixtureId == f.id),
+              kind == "history" || (fixtureId == f.id && ((kind == "news" && now.timeIntervalSince(date) <= 7 * 86400)
+                  || (kind == "fixtureAnnouncement" && f.kickoff.timeIntervalSince(date) <= 30 * 86400))),
               url.scheme == "https", url.host != nil, url.user == nil, !source.isEmpty,
               lines.count == 3, lines.allSatisfy({ !$0.trimmingCharacters(in: .whitespaces).isEmpty && $0.count <= 220 })
               else { return nil }
@@ -123,6 +124,6 @@ enum BehindMatch {
         guard let h = f.goals.home, let a = f.goals.away else { return nil }
         if h == a { return L.f("انتهت آخر مواجهة مسجّلة بين الفريقين بالتعادل %@ مقابل %@.", String(h), String(a)) }
         let (winner, loser) = h > a ? (f.home, f.away) : (f.away, f.home)
-        return L.f("فاز %@ على %@ في آخر مواجهة مسجّلة بينهما بنتيجة %@ مقابل %@.", winner.name, loser.name, String(max(h,a)), String(min(h,a)))
+        return L.f("فاز %@ على %@ في آخر مواجهة مسجّلة بينهما بنتيجة %@ مقابل %@.", winner.name, loser.name, String(max(h, a)), String(min(h, a)))
     }
 }
