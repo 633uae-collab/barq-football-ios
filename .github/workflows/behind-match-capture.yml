@@ -11,6 +11,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 3
       - name: Prepare the iPhone 17 Pro simulator and Xcode 26.6
         timeout-minutes: 20
         run: |
@@ -55,7 +57,7 @@ jobs:
           xcrun simctl status_bar "$UDID" override --time '9:41'
           for version in original foreground; do
             if test "$version" = original; then
-              git show HEAD^:BARQ/Views/BehindMatchView.swift > BARQ/Views/BehindMatchView.swift
+              git show 901c73a4fc2ec9ff83a337b4d2b9918c5ef0e80e:BARQ/Views/BehindMatchView.swift > BARQ/Views/BehindMatchView.swift
             else
               git restore --source=HEAD -- BARQ/Views/BehindMatchView.swift
             fi
