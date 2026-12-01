@@ -1,0 +1,75 @@
+name: FOTIQ isolated iPhone verification
+on:
+  push:
+    branches: [codex/fotiq-home-135-4]
+    paths: ['.github/workflows/fotiq-isolated-1358.yml']
+permissions:
+  contents: read
+jobs:
+  simulator:
+    if: github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare the iPhone 17 Pro simulator and Xcode 26.6
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          mkdir -p qa
+          git rev-parse HEAD > qa/head.txt
+          xcodebuild -version > qa/xcode.txt
+          xcrun simctl list devices available -j > qa/devices.json
+          UDID=$(python3 -c 'import json; print(next(x["udid"] for k,v in json.load(open("qa/devices.json"))["devices"].items() if k.endswith("iOS-26-5") for x in v if x["name"] == "iPhone 17 Pro"))')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          if command -v xcodegen >/dev/null && xcodegen --version | grep -Eq '(^| )2\.48\.0$'; then
+            xcodegen generate
+          else
+            package="$RUNNER_TEMP/xcodegen.zip"
+            curl --fail --show-error --location --retry 2 --retry-all-errors --max-time 90 \
+              "https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$package"
+            echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $package" | shasum -a 256 -c -
+            ditto -x -k "$package" "$RUNNER_TEMP/tools"
+            "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
+          fi
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl launch "$UDID" com.apple.Preferences
+          xcrun simctl terminate "$UDID" com.apple.Preferences
+          # Resolve the exact booted phone. Generic -showdestinations can return
+          # only placeholders while CoreSimulator registers a fresh runner.
+          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 \
+            -showBuildSettings > qa/destinations.log 2>&1 || { tail -40 qa/destinations.log; exit 1; }
+      - name: Repeat the two cross-screen checks on independent clean installations
+        shell: bash
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/home-replay"
+          mkdir -p "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$dir/key.pem" -out "$dir/local.pem" -subj '/CN=localhost' -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:TRUE' >/dev/null 2>&1
+          xcrun simctl keychain "$UDID" add-root-cert "$dir/local.pem"
+          xcodebuild -quiet -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 -derivedDataPath dd CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 build-for-testing
+          for spec in 'HomeLayoutUITests/testHomeContainsScrollableClubsSelectedFixturesAndFiveNativeTabs' 'P0OfflineOnboardingUITests/testOfflineFirstLaunchCanFinishAndRetainChosenClub'; do
+            xcrun simctl terminate "$UDID" ae.barq.football 2>/dev/null || true
+            if xcrun simctl get_app_container "$UDID" ae.barq.football >/dev/null 2>&1; then xcrun simctl uninstall "$UDID" ae.barq.football; fi
+            suite=${spec%%/*}
+            python3 ci/home-fixture-replay.py "$dir/local.pem" "$dir/key.pem" > "qa/isolated-$suite-replay.log" 2>&1 &
+            server=$!
+            trap 'kill "$server" 2>/dev/null || true' EXIT
+            ready=false
+            for _ in {1..20}; do if curl -fsS --cacert "$dir/local.pem" --max-time 4 https://127.0.0.1:8443/api/league/145 -o /dev/null; then ready=true; break; fi; sleep 1; done
+            test "$ready" = true
+            xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath "qa/isolated-$suite.xcresult" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test-without-building "-only-testing:BARQUITests/$spec" > "qa/isolated-$suite.log" 2>&1 || { tail -100 "qa/isolated-$suite.log"; exit 1; }
+            kill "$server" 2>/dev/null || true
+            wait "$server" 2>/dev/null || true
+            trap - EXIT
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: isolated-regressions
+          path: qa/*.log
+          retention-days: 3
