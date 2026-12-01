@@ -123,7 +123,9 @@ struct HomeView: View {
             ForEach(schedule) { day in
                 VStack(alignment: .leading, spacing: 10) {
                     Text(verbatim: HomeFeed.dayTitle(day.id, now: now))
-                        .font(.title3.bold()).frame(maxWidth: .infinity, alignment: .leading)
+                        .font(.footnote.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity, alignment: .center)
                         .accessibilityAddTraits(.isHeader)
                         .accessibilityIdentifier("schedule-day-\(HomeFeed.dayKey(from: day.id))")
                     ForEach(day.competitions) { competition in
