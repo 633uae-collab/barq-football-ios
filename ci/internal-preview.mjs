@@ -139,7 +139,7 @@ async function run() {
     if (binary?.attributes.processingState === 'VALID') {
       if (binary.attributes.buildAudienceType !== 'INTERNAL_ONLY') throw new Error('Unexpected build audience');
       const group = await targetGroup();
-      const memberships = () => list('/v1/betaGroups/' + group + '/relationships/builds');
+      const memberships = () => list('/v1/betaGroups/' + group + '/builds?fields[builds]=version&limit=200');
       if (!(await memberships()).some(item => item.id === binary.id)) {
         await api('/v1/betaGroups/' + group + '/relationships/builds', {data: [{type: 'builds', id: binary.id}]});
       }
