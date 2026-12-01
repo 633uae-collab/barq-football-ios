@@ -2,6 +2,7 @@
 const express = require('express');
 const { ServiceError } = require('./provider');
 const N = require('./normalize');
+const { OFFSET } = require('./schedule-fallback');
 const TZ = 'Asia/Dubai';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
 const pathFor = (path, query) => path + '?' + new URLSearchParams(query);
@@ -14,7 +15,7 @@ const date = value => {
     || new Date(value).toISOString().slice(0, 10) !== value) throw new ServiceError('INVALID_DATE', 400);
   return value;
 };
-function createApp({ provider, storage, storageMode = 'persistent', observations, analyst }) {
+function createApp({ provider, storage, storageMode = 'persistent', observations, analyst, schedules }) {
   const app = express(); app.disable('x-powered-by');
   // Random per-install device ID is the existing client's capability. Never enumerate it.
   // No proxy headers trusted here: prevents spoofed addresses bypassing the budget.
@@ -30,7 +31,14 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     next();
   });
   app.use(express.json({ limit: '32kb' }));
-  const get = async (path, query, ttl = 30000) => provider.get(pathFor(path, query), ttl);
+  const get = async (path, query, ttl = 30000) => {
+    // IDs from the secondary schedule have no meaning in primary-only endpoints.
+    for (const key of ['id', 'team', 'league', 'fixture', 'h2h', 'ids']) {
+      if (query[key] && String(query[key]).split('-').some(value => Number(value) >= OFFSET))
+        throw new ServiceError('PRIMARY_DATA_UNAVAILABLE', 404);
+    }
+    return provider.get(pathFor(path, query), ttl);
+  };
   const catalog = () => get('/leagues', { current: 'true' }, 86400000);
   const currentSeason = async (leagueId, raw) => {
     if (raw !== undefined) {
@@ -43,6 +51,16 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     if (!year) throw new ServiceError('CURRENT_SEASON_UNAVAILABLE', 404);
     return year;
   };
+  // Secondary IDs must stay resolvable even after the primary provider recovers.
+  if (schedules) app.use(async (req, res, next) => {
+    if (req.method !== 'GET') return next();
+    const route = /^\/api\/(match|team|league)\/([1-9]\d{0,9})\/?$/.exec(req.path);
+    if (route && Number(route[2]) >= OFFSET) {
+      try { return res.json(await schedules[route[1]](Number(route[2]), today())); }
+      catch { throw new ServiceError('SCHEDULE_UNAVAILABLE'); }
+    }
+    next();
+  });
   app.get('/healthz', (_req, res) => {
     storage.q('SELECT 1');
     res.json({ ok: true, service: 'fotiq-backend', storageMode, preferencesSync: storageMode === 'persistent', providerConfigured: !!provider.key,
@@ -198,6 +216,19 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   });
   if (analyst) require('./groq').mountGroq(app, { analyst, provider });
   app.use((_req, res) => res.status(404).json({ error: 'NOT_FOUND' }));
+  if (schedules) app.use(async (err, req, res, next) => {
+    if (req.method !== 'GET' || !['PLAN_LIMIT', 'LOCAL_REQUEST_BUDGET'].includes(err.code)) return next(err);
+    try {
+      if (req.route?.path === '/api/fixtures') return res.json(await schedules.fixtures(date(req.query.date || today())));
+      const route = /^\/api\/(match|team|league)\/([1-9]\d{0,9})\/?$/.exec(req.path);
+      // A season-specific query must never return a different season's schedule.
+      if (route && !(route[1] === 'league' && req.query.season !== undefined))
+        return res.json(await schedules[route[1]](Number(route[2]), today()));
+    } catch { /* Preserve the primary error when the secondary cannot verify the schedule. */ }
+    // Older iOS clients globally disable schedules on LOCAL_REQUEST_BUDGET until UTC midnight.
+    // Only the primary provider is out of requests when the fallback is installed.
+    next(err.code === 'LOCAL_REQUEST_BUDGET' ? new ServiceError('PLAN_LIMIT', 429) : err);
+  });
   app.use((err, _req, res, _next) => {
     const code = err instanceof ServiceError ? err.code : err.type === 'entity.too.large' ? 'BODY_TOO_LARGE' : err.type === 'entity.parse.failed' ? 'INVALID_JSON' : 'INTERNAL_ERROR';
     const status = err instanceof ServiceError ? err.status : err.type === 'entity.too.large' ? 413 : err.type === 'entity.parse.failed' ? 400 : 500;

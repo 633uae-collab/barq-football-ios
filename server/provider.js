@@ -11,7 +11,7 @@ class Provider {
     this.key = key; this.fetch = fetchImpl; this.timeout = timeout; this.now = now;
     this.maxEntries = maxEntries; this.maxConcurrent = maxConcurrent; this.dailyLimit = dailyLimit;
     this.cache = new Map(); this.pending = new Map(); this.active = 0;
-    this.day = ''; this.used = 0;
+    this.quotaRetryAt = 0; this.day = ''; this.used = 0;
     this.maxCacheBytes = maxCacheBytes; this.cacheBytes = 0; this.sizes = new Map(); this.waiting = [];
   }
   async get(path, ttl = 30000) {
@@ -53,6 +53,7 @@ class Provider {
     } else this.active++;
     const day = new Date(this.now()).toISOString().slice(0, 10);
     if (this.day !== day) { this.day = day; this.used = 0; }
+    if (this.quotaRetryAt > this.now()) { this.release(); throw new ServiceError('PLAN_LIMIT', 429); }
     if (this.used >= this.dailyLimit) { this.release(); throw new ServiceError('LOCAL_REQUEST_BUDGET', 429); }
     this.used++;
     const controller = new AbortController();
@@ -89,6 +90,7 @@ class Provider {
       if (!Array.isArray(body.response) && !objectResponse) throw new ServiceError('UPSTREAM_INVALID_RESPONSE');
       return { data: body.response, fetchedAt: this.now() };
     } catch (e) {
+      if (e.code === 'PLAN_LIMIT') this.quotaRetryAt = this.now() + 60000;
       if (controller.signal.aborted) throw new ServiceError('UPSTREAM_TIMEOUT', 504);
       if (e instanceof ServiceError) throw e;
       throw new ServiceError('UPSTREAM_UNAVAILABLE');
