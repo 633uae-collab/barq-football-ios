@@ -1,6 +1,41 @@
 import XCTest
 
 final class HomeLayoutUITests: XCTestCase {
+    func testGlassDragPickersSelectByTapAndDragInBothDirections() {
+        continueAfterFailure = false
+        let app = XCUIApplication.fotiq()
+        func open(_ screen: String, language: String) {
+            app.launchArguments = ["-screen", screen, "-id", "1557453", "-lang", language,
+                                   "-apiOverride", "https://127.0.0.1:8443/story"]
+            app.launch()
+        }
+        func selectByDrag(_ prefix: String, from: String, to: String, rtl: Bool) {
+            let start = app.buttons["\(prefix)-\(from)"], end = app.buttons["\(prefix)-\(to)"]
+            XCTAssertTrue(start.waitForExistence(timeout: 35))
+            XCTAssertTrue(end.isHittable)
+            XCTAssertTrue(start.isSelected)
+            XCTAssertEqual(start.frame.midX > end.frame.midX, rtl)
+            let middle = CGVector(dx: 0.5, dy: 0.5)
+            start.coordinate(withNormalizedOffset: middle)
+                .press(forDuration: 0.15, thenDragTo: end.coordinate(withNormalizedOffset: middle))
+            XCTAssertTrue(end.isSelected, end.debugDescription)
+            start.tap()
+            XCTAssertTrue(start.isSelected)
+            let attachment = XCTAttachment(screenshot: app.screenshot())
+            attachment.name = "Glass Drag " + prefix
+            attachment.lifetime = .keepAlways
+            add(attachment)
+        }
+        open("match", language: "ar")
+        selectByDrag("match-tab", from: "timeline", to: "stats", rtl: true)
+        open("notifications", language: "en")
+        selectByDrag("notif-filter", from: "all", to: "goals", rtl: false)
+        open("matches", language: "ar")
+        selectByDrag("match-day", from: "0", to: "1", rtl: true)
+        app.buttons["match-day-calendar"].tap()
+        XCTAssertTrue(app.datePickers.firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testArabicStarredPagesSwipeBothWaysAndFindANextMatchOutsideFavoriteLeagues() throws {
         let app = XCUIApplication.fotiq()
         let clubs: [[String: Any]] = [("Barcelona", 529), ("Dender", 6215), ("Liverpool", 40)].map { name, id in

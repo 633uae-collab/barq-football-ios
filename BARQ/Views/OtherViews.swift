@@ -384,23 +384,9 @@ struct NotificationsView: View {
         let groups = NoteGrouping.groups(store.notifications.filter(kind.match))
         List {
             Section {
-                ScrollView(.horizontal) {
-                    GlassEffectContainer(spacing: 8) {
-                        HStack(spacing: 8) {
-                            ForEach(NoteKind.allCases, id: \.self) { k in
-                                Button { withAnimation(.smooth) { kind = k } } label: {
-                                    Label(k.title, systemImage: k.symbol).font(.subheadline.weight(.semibold)).fixedSize()
-                                        .padding(.horizontal, 14).frame(minHeight: 40)
-                                }
-                                .buttonStyle(.plain)
-                                .foregroundStyle(kind == k ? Color.black : Color.primary)
-                                .glassEffect(kind == k ? .regular.tint(Color("BrandGreen")).interactive() : .regular.interactive(), in: .capsule)
-                                .accessibilityIdentifier("notif-filter-\(k.rawValue)")
-                                .accessibilityAddTraits(kind == k ? .isSelected : [])
-                            }
-                        }.padding(.vertical, 2)
-                    }
-                }.scrollIndicators(.hidden)
+                GlassDragPicker(choices: NoteKind.allCases.map {
+                    GlassDragChoice(id: $0, title: $0.title, symbol: $0.symbol)
+                }, selection: $kind, identifier: "notif-filter")
                 Picker(selection: $s.alertDensity) {
                     Text("المهم فقط").tag(0); Text("متوازن").tag(1); Text("الكل").tag(2)
                 } label: { Label("كثافة التنبيهات", systemImage: "slider.horizontal.3") }

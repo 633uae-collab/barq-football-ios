@@ -36,19 +36,9 @@ struct MatchCenterView: View {
                                 .id(d.match.id)
                         }
                     }
-                    GlassEffectContainer(spacing: 8) {
-                        ScrollView(.horizontal) {
-                            HStack(spacing: 8) {
-                                ForEach(MCTab.allCases, id: \.self) { t in
-                                    if tab == t {
-                                        Button { } label: { Label(t.title, systemImage: t.symbol).font(.subheadline) }.buttonStyle(.glassProminent)
-                                    } else {
-                                        Button { withAnimation(.snappy) { tab = t } } label: { Label(t.title, systemImage: t.symbol).font(.subheadline) }.buttonStyle(.glass)
-                                    }
-                                }
-                            }.padding(.horizontal, 2)
-                        }.scrollIndicators(.hidden)
-                    }
+                    GlassDragPicker(choices: MCTab.allCases.map {
+                        GlassDragChoice(id: $0, title: $0.title, symbol: $0.symbol)
+                    }, selection: $tab, identifier: "match-tab")
                     switch tab {
                     case .timeline:
                         TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)

@@ -53,13 +53,23 @@ struct MatchesView: View {
         .refreshable { await load() }
         .task(id: day) {
             // live refresh every 15s while viewing today
-            while day == 0 && !Task.isCancelled { try? await Task.sleep(for: .seconds(15)); await load() }
+            while day == 0 && !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(15)) } catch { return }
+                await load()
+            }
         }
     }
 
     func load() async {
-        do { data = try await API.shared.get("/api/fixtures?date=\(Fmt.day(day))", maxAge: 10); error = nil }
-        catch { self.error = error.localizedDescription }
+        let requested = day
+        do {
+            let page: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(Fmt.day(requested))", maxAge: 10)
+            guard !Task.isCancelled, requested == day else { return }
+            data = page; error = nil
+        } catch {
+            guard !Task.isCancelled, requested == day else { return }
+            self.error = error.localizedDescription
+        }
     }
 
     /// Leagues ordered by their best match importance; matches inside by importance.
@@ -117,37 +127,21 @@ struct DayStrip: View {
     var highlight: Set<Int>
     @State private var showMonth = false
     var body: some View {
-        HStack(spacing: 8) {
-            ScrollViewReader { proxy in
-                ScrollView(.horizontal) {
-                    GlassEffectContainer(spacing: 6) {
-                        HStack(spacing: 6) {
-                            ForEach(-7...14, id: \.self) { o in
-                                let d = Date().addingTimeInterval(Double(o) * 86400)
-                                Button { withAnimation(.snappy) { offset = o } } label: {
-                                    Text(o == 0 ? "اليوم" : (o == 1 ? "بكرة" : (o == -1 ? "أمس" : LocalizedStringKey(Fmt.dateLabel(d)))))
-                                        .font(.caption.bold())
-                                        .padding(.horizontal, 10).padding(.vertical, 10)
-                                        .overlay(alignment: .bottom) {
-                                            if highlight.contains(o) {
-                                                Circle().fill(o == offset ? Color.white : Color.accentColor).frame(width: 5, height: 5)
-                                                    .padding(.bottom, 2).accessibilityHidden(true)
-                                            }
-                                        }
-                                        .foregroundStyle(o == offset ? Color.white : Color.primary)
-                                        .glassEffect(o == offset ? .regular.tint(.accentColor).interactive() : .regular.interactive(), in: .capsule)
-                                }
-                                .buttonStyle(.plain).id(o)
-                            }
-                        }
-                    }
-                }
-                .scrollIndicators(.hidden)
-                .onAppear { proxy.scrollTo(offset, anchor: .center) }
-                .onChange(of: offset) { _, v in withAnimation { proxy.scrollTo(v, anchor: .center) } }
+        let days = -7...14
+        // Keep dates chosen in the month calendar visible even outside the quick-pick window.
+        let offsets = days.contains(offset) ? Array(days) : (Array(days) + [offset]).sorted()
+        let today = Date()
+        let choices = offsets.map { day in
+            let title: LocalizedStringKey
+            switch day {
+            case -1: title = "أمس"
+            case 0: title = "اليوم"
+            case 1: title = "بكرة"
+            default: title = LocalizedStringKey(Fmt.dateLabel(today.addingTimeInterval(Double(day) * 86400)))
             }
-            Button { showMonth = true } label: { Image(systemName: "calendar") }.buttonStyle(.glass)
+            return GlassDragChoice(id: day, title: title, marked: highlight.contains(day))
         }
+        GlassDragPicker(choices: choices, selection: $offset, identifier: "match-day", calendarAction: { showMonth = true })
         .sheet(isPresented: $showMonth) {
             MonthPicker(offset: $offset).presentationDetents([.medium])
         }
@@ -195,8 +189,15 @@ struct CalendarView: View {
         .navigationTitle("التقويم")
         .task(id: offset) {
             list = nil
-            do { list = try await (API.shared.get("/api/fixtures?date=\(Fmt.day(offset))", maxAge: 60) as FixturesResponse).fixtures }
-            catch { self.error = error.localizedDescription }
+            let requested = offset
+            do {
+                let page: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(Fmt.day(requested))", maxAge: 60)
+                guard !Task.isCancelled, requested == offset else { return }
+                list = page.fixtures; error = nil
+            } catch {
+                guard !Task.isCancelled, requested == offset else { return }
+                self.error = error.localizedDescription
+            }
         }
         .task(id: store.favTeams.map(\.id)) { favDays = await FavoriteDays.load(teams: Set(store.favTeams.map(\.id))) }
     }
