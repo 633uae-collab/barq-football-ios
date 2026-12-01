@@ -58,8 +58,8 @@ jobs:
           xcrun simctl keychain "$UDID" add-root-cert "$dir/local.pem"
           python3 ci/home-fixture-replay.py "$dir/local.pem" "$dir/key.pem" >qa/replay.log 2>&1 &
           trap 'kill $! || true' EXIT
-          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath qa/Home.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test -only-testing:BARQUITests/HomeLayoutUITests -only-testing:BARQUITests/P0OfflineOnboardingUITests -only-testing:BARQUITests/PremiumExperienceUITests/testArabicAnalystIconRotatesOnHomeBeforeSelectingAnyTab -only-testing:BARQUITests/PremiumExperienceUITests/testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs >qa/ui.log 2>&1 || { tail -100 qa/ui.log; exit 1; }
-      - name: Export the verified Home screenshot
+          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath qa/Home.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test -only-testing:BARQUITests/HomeLayoutUITests -only-testing:BARQUITests/P0OfflineOnboardingUITests -only-testing:BARQUITests/PremiumExperienceUITests/testArabicAnalystIconRotatesOnHomeBeforeSelectingAnyTab -only-testing:BARQUITests/PremiumExperienceUITests/testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs >qa/ui.log 2>&1 || { grep ' : XCTAssert' qa/ui.log || true; tail -60 qa/ui.log; exit 1; }
+      - name: Export verified Home and glass picker screenshots
         if: always()
         run: |
           if test -d qa/Home.xcresult; then
@@ -73,6 +73,9 @@ jobs:
                       shutil.copyfile(folder / a["exportedFileName"], "qa/verified-home.png")
                   if a.get("suggestedHumanReadableName", "").startswith("Arabic home paging preview"):
                       shutil.copyfile(folder / a["exportedFileName"], "qa/FOTIQ-Home-AR.png")
+                  for name in ("match-tab", "match-day", "notif-filter"):
+                      if a.get("suggestedHumanReadableName", "").startswith("Glass Drag " + name):
+                          shutil.copyfile(folder / a["exportedFileName"], f"qa/FOTIQ-{name}.png")
           PYSHOT
           fi
       - name: Check one current fixtures response from the app service
@@ -93,7 +96,7 @@ jobs:
           name: home-iphone-results
           path: |
             qa/verified-home.png
-            qa/FOTIQ-Home-AR.png
+            qa/FOTIQ-*.png
             qa/*.log
             qa/Home.xcresult
           retention-days: 5

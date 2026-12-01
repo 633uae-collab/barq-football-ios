@@ -384,9 +384,6 @@ struct NotificationsView: View {
         let groups = NoteGrouping.groups(store.notifications.filter(kind.match))
         List {
             Section {
-                GlassDragPicker(choices: NoteKind.allCases.map {
-                    GlassDragChoice(id: $0, title: $0.title, symbol: $0.symbol)
-                }, selection: $kind, identifier: "notif-filter")
                 Picker(selection: $s.alertDensity) {
                     Text("المهم فقط").tag(0); Text("متوازن").tag(1); Text("الكل").tag(2)
                 } label: { Label("كثافة التنبيهات", systemImage: "slider.horizontal.3") }
@@ -403,6 +400,13 @@ struct NotificationsView: View {
             }
         }
         .scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            GlassDragPicker(choices: NoteKind.allCases.map {
+                GlassDragChoice(id: $0, title: $0.title, symbol: $0.symbol)
+            }, selection: $kind, identifier: "notif-filter")
+            .padding(.horizontal)
+            .padding(.vertical, 4)
+        }
         .screenBackground()
         .navigationTitle("الإشعارات")
         .onAppear { store.unread = 0 }

@@ -18,6 +18,7 @@ struct GlassDragPicker<ID: Hashable>: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @ScaledMetric(relativeTo: .caption) private var labelWidth: CGFloat = 102
     @ScaledMetric(relativeTo: .caption) private var barHeight: CGFloat = 34
+    @Namespace private var trackSpace
     @GestureState private var dragProgress: CGFloat?
 
     private var selected: Int { choices.firstIndex { $0.id == selection } ?? 0 }
@@ -59,7 +60,8 @@ struct GlassDragPicker<ID: Hashable>: View {
                     }
                     .frame(width: bounds.size.width, height: bounds.size.height)
                     .contentShape(Rectangle())
-                    .simultaneousGesture(scrub(slots: slots, width: bounds.size.width))
+                    .highPriorityGesture(scrub(slots: slots, width: bounds.size.width))
+                    .coordinateSpace(name: trackSpace)
                     // Place measured positions in physical space. Text keeps the app's reading direction.
                     .environment(\.layoutDirection, .leftToRight)
                 }
@@ -112,7 +114,7 @@ struct GlassDragPicker<ID: Hashable>: View {
     }
 
     private func scrub(slots: GlassDragSlots, width: CGFloat) -> some Gesture {
-        DragGesture(minimumDistance: 8)
+        DragGesture(minimumDistance: 8, coordinateSpace: .named(trackSpace))
             .updating($dragProgress) { value, preview, _ in
                 guard preview != nil || abs(value.translation.width) > abs(value.translation.height) else { return }
                 preview = slots.progress(at: physical(value.location.x, in: width), resting: selected)
