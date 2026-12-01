@@ -59,7 +59,7 @@ async function build() {
     && v.attributes.version === '1.0.0' && v.attributes.platform === 'IOS'));
 }
 async function matchingDistributionCert() {
-  const certs = await list('/v1/certificates?filter[certificateType]=IOS_DISTRIBUTION');
+  const certs = await list('/v1/certificates?filter[certificateType]=DISTRIBUTION');
   const expected = readFileSync(process.env.RUNNER_TEMP + '/fotiq-signing/public.der');
   return certs.find(c => {
     const cert = new X509Certificate(Buffer.from(c.attributes.certificateContent, 'base64'));
@@ -73,7 +73,7 @@ async function distributionMaterials() {
   if (!cert) {
     const csrContent = readFileSync(directory + '/FOTIQ-135-8.certSigningRequest', 'utf8');
     try {
-      await api('/v1/certificates', {data: {type: 'certificates', attributes: {certificateType: 'IOS_DISTRIBUTION', csrContent}}});
+      await api('/v1/certificates', {data: {type: 'certificates', attributes: {certificateType: 'DISTRIBUTION', csrContent}}});
     } catch (error) {
       if (!/^(403|409) /.test(error.message)) throw error;
       console.log('Certificate issuance requires the Account Holder: ' + error.message);

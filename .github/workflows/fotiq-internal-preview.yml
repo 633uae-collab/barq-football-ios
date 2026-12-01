@@ -193,7 +193,7 @@ jobs:
           /usr/libexec/PlistBuddy -c "Add :signingCertificate string $fingerprint" "$opts"
           archive="$RUNNER_TEMP/FOTIQ.xcarchive"
           xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="iPhone Distribution" \
+            -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
             FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.8 > "$RUNNER_TEMP/archive.log" 2>&1 || {
             grep -Ei 'error:|requires.*profile|failed to' "$RUNNER_TEMP/archive.log" | tail -15; exit 1;
           }
