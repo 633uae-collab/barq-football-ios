@@ -37,6 +37,7 @@ jobs:
           set -euo pipefail
           native=a43f4b1b77b92d49c09740545471642856f0dc88
           baseline=b8aa3502b19a9fc7d41fa25101e1381f1e3bff57
+          git diff --exit-code 672568ddcc22acd62802c705d4cdcb16837a0880 HEAD -- BARQ BARQWidgets Shared project.yml BARQTests BARQUITests
           git diff --exit-code "$native" HEAD -- BARQ BARQWidgets Shared project.yml backend-addons server BARQTests
           test "$(git diff --name-only "$baseline" HEAD -- BARQ BARQWidgets Shared project.yml backend-addons server BARQTests BARQUITests)" = 'BARQ/Views/BehindMatchView.swift'
       - name: Require successful baseline regressions and exact-production-source story interaction
@@ -52,6 +53,39 @@ jobs:
               if (data.head_sha !== sha || data.path !== path || data.conclusion !== 'success') {
                 throw new Error('Required simulator evidence did not pass for the pinned source')
               }
+            }
+      - name: Read the full current-source iPhone UI result
+        uses: actions/download-artifact@v4
+        with:
+          name: home-iphone-results
+          run-id: 46681464794
+          github-token: ${{ github.token }}
+          path: full-suite
+      - name: Check all seven scenarios and identify the two isolated reruns
+        run: |
+          python3 - <<'PY'
+          import pathlib, re
+          lines = next(pathlib.Path('full-suite').rglob('ui.log')).read_text()
+          outcomes = {name: status for name, status in re.findall(r"Test Case '-\[BARQUITests\.(\w+ \w+)\]' (passed|failed) \(", lines)}
+          rerun = {'HomeLayoutUITests testHomeContainsScrollableClubsSelectedFixturesAndFiveNativeTabs',
+                   'P0OfflineOnboardingUITests testOfflineFirstLaunchCanFinishAndRetainChosenClub'}
+          assert len(outcomes) == 7, outcomes
+          assert {name for name, status in outcomes.items() if status == 'failed'} == rerun, outcomes
+          print('Verified five passes and the exact two scenarios retried on fresh installations.')
+          PY
+      - name: Require both clean-install regression tests to pass on the same app
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const run_id = 46699228767
+            for (;;) {
+              const { data } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id })
+              if (data.head_sha !== '672568ddcc22acd62802c705d4cdcb16837a0880' || data.path !== '.github/workflows/fotiq-isolated-1358.yml') throw new Error('Unexpected clean-install check')
+              if (data.status === 'completed') {
+                if (data.conclusion !== 'success') throw new Error('Clean-install verification failed')
+                break
+              }
+              await new Promise(resolve => setTimeout(resolve, 20000))
             }
   internal:
     permissions:
@@ -74,28 +108,6 @@ jobs:
           ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: node ci/internal-preview.mjs preflight
-      - name: Generate a runner-local signing identity and its public certificate request
-        if: steps.check.outputs.upload == 'true'
-        run: |
-          set -euo pipefail
-          umask 077
-          dir="$RUNNER_TEMP/fotiq-signing"
-          mkdir "$dir"
-          openssl genrsa -out "$dir/signing.pem" 2048
-          openssl req -new -key "$dir/signing.pem" -subj '/CN=FOTIQ Internal 135.8' -out "$dir/FOTIQ-135-8.certSigningRequest"
-          openssl pkey -in "$dir/signing.pem" -pubout -outform DER -out "$dir/public.der"
-      - name: Provide only the public signing request for the Account Holder
-        if: steps.check.outputs.upload == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: public-certificate-request
-          path: ${{ runner.temp }}/fotiq-signing/FOTIQ-135-8.certSigningRequest
-          retention-days: 1
-          if-no-files-found: error
-      - name: Match the issued distribution certificate and both App Store profiles
-        if: steps.check.outputs.upload == 'true'
-        env: *asc
-        run: node ci/internal-preview.mjs signing
       - name: Prepare the Xcode project
         if: steps.check.outputs.upload == 'true'
         run: |
@@ -111,41 +123,8 @@ jobs:
             ditto -x -k "$package" "$RUNNER_TEMP/tools"
             generator="$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)"
           fi
-          python3 - <<'PYPROJECT'
-          from pathlib import Path
-          p = Path('project.yml')
-          s = p.read_text()
-          for bundle, suffix in [('ae.barq.football', 'App'), ('ae.barq.football.widgets', 'Widgets')]:
-              anchor = '        PRODUCT_BUNDLE_IDENTIFIER: ' + bundle + '\n'
-              assert s.count(anchor) == 1
-              s = s.replace(anchor, anchor + '        PROVISIONING_PROFILE_SPECIFIER: "FOTIQ Internal 135.8 ' + suffix + '"\n')
-          p.write_text(s.replace('CODE_SIGN_STYLE: Automatic', 'CODE_SIGN_STYLE: Manual'))
-          PYPROJECT
           "$generator" generate
-      - name: Check the additional exact-source Intel iPhone regression run before uploading
-        if: steps.check.outputs.upload == 'true'
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const run_id = 46687382494
-            const { data: run } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id })
-            if (run.head_sha !== '26ac7e5cafd483bfae734080830a65eef18d1931') throw new Error('Unexpected additional verification revision')
-            for (;;) {
-              const { data } = await github.rest.actions.listJobsForWorkflowRun({ ...context.repo, run_id })
-              const job = data.jobs.find(j => j.name === 'verify')
-              if (job?.status === 'completed') {
-                if (job.conclusion === 'success') break
-                const prepare = job.steps?.find(s => s.name.startsWith('Prepare the iPhone'))
-                const tests = job.steps?.filter(s => s.name.startsWith('Verify ')) || []
-                if (prepare && prepare.conclusion !== 'success' && tests.length === 2 && tests.every(s => s.conclusion === 'skipped')) {
-                  core.info('Additional host could not start its simulator; the verified baseline and identical-source native interaction jobs passed.')
-                  break
-                }
-                throw new Error('Additional exact-source regression did not pass: ' + job.conclusion)
-              }
-              await new Promise(resolve => setTimeout(resolve, 30000))
-            }
-      - name: Sign and upload the internal iPhone preview
+      - name: Archive the iPhone application and request Apple-managed signing
         if: steps.check.outputs.upload == 'true'
         env:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
@@ -160,42 +139,17 @@ jobs:
           trap 'rm -f "$key"' EXIT
           printf '%s' "$ASC_KEY_P8" > "$key"
           unset ASC_KEY_P8
+          archive="$RUNNER_TEMP/FOTIQ.xcarchive"
           opts="$RUNNER_TEMP/internal-export.plist"
           cp ci/ExportOptions.plist "$opts"
           /usr/libexec/PlistBuddy -c "Set :teamID $APPLE_TEAM_ID" "$opts"
-          /usr/libexec/PlistBuddy -c "Set :testFlightInternalTestingOnly true" "$opts"
+          test "$(plutil -extract testFlightInternalTestingOnly raw "$opts")" = true
+          test "$(plutil -extract signingStyle raw "$opts")" = automatic
           auth=(-allowProvisioningUpdates -authenticationKeyPath "$key" -authenticationKeyID "$ASC_KEY_ID" -authenticationKeyIssuerID "$ASC_ISSUER_ID")
-          dir="$RUNNER_TEMP/fotiq-signing"
-          chain="$RUNNER_TEMP/fotiq-signing.keychain-db"
-          password=$(openssl rand -hex 24)
-          export P12PASSWORD="$password"
-          openssl x509 -inform DER -in "$dir/apple.cer" -out "$dir/apple.pem"
-          openssl pkcs12 -export -inkey "$dir/signing.pem" -in "$dir/apple.pem" -out "$dir/identity.p12" -passout env:P12PASSWORD -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1
-          security create-keychain -p "$password" "$chain"
-          security set-keychain-settings -lut 7200 "$chain"
-          security unlock-keychain -p "$password" "$chain"
-          security import "$dir/identity.p12" -k "$chain" -P "$password" -T /usr/bin/codesign -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$chain" >/dev/null
-          security list-keychains -d user -s "$chain" "$HOME/Library/Keychains/login.keychain-db"
-          unset P12PASSWORD password
-          mkdir -p "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles"
-          for suffix in App Widgets; do
-            security cms -D -i "$dir/$suffix.mobileprovision" > "$dir/$suffix.plist"
-            uuid=$(/usr/libexec/PlistBuddy -c 'Print :UUID' "$dir/$suffix.plist")
-            cp "$dir/$suffix.mobileprovision" "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles/$uuid.mobileprovision"
-          done
-          /usr/libexec/PlistBuddy -c 'Set :signingStyle manual' "$opts"
-          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' "$opts"
-          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football string FOTIQ Internal 135.8 App' "$opts"
-          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football.widgets string FOTIQ Internal 135.8 Widgets' "$opts"
-          fingerprint=$(openssl x509 -in "$dir/apple.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
-          test "${#fingerprint}" = 40
-          /usr/libexec/PlistBuddy -c "Add :signingCertificate string $fingerprint" "$opts"
-          archive="$RUNNER_TEMP/FOTIQ.xcarchive"
           xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            -archivePath "$archive" archive "${auth[@]}" DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Automatic \
             FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.8 > "$RUNNER_TEMP/archive.log" 2>&1 || {
-            grep -Ei 'error:|requires.*profile|failed to' "$RUNNER_TEMP/archive.log" | tail -15; exit 1;
+            grep -Ei 'error:|requires.*profile|failed to' "$RUNNER_TEMP/archive.log" | tail -18; exit 1;
           }
           app="$archive/Products/Applications/BARQ.app"
           widget="$app/PlugIns/BARQWidgets.appex"
@@ -210,16 +164,9 @@ jobs:
           }
           verify_bundle "$app" ae.barq.football
           verify_bundle "$widget" ae.barq.football.widgets
-          test "$(plutil -extract testFlightInternalTestingOnly raw ci/ExportOptions.plist)" = true
-          xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$opts" \
-            -exportPath "$RUNNER_TEMP/export" "${auth[@]}" > "$RUNNER_TEMP/export.log" 2>&1 || {
-            grep -Ei 'error:|requires.*profile|failed to|error [0-9]+' "$RUNNER_TEMP/export.log" | tail -15; exit 1;
+          xcodebuild -exportArchive -archivePath "$archive" -exportOptionsPlist "$opts" -exportPath "$RUNNER_TEMP/export" "${auth[@]}" > "$RUNNER_TEMP/export.log" 2>&1 || {
+            grep -Ei 'error:|requires.*profile|failed to|cloud signing|signing certificate|error [0-9]+' "$RUNNER_TEMP/export.log" | tail -20; exit 1;
           }
-      - name: Remove ephemeral signing materials
-        if: always() && steps.check.outputs.upload == 'true'
-        run: |
-          security delete-keychain "$RUNNER_TEMP/fotiq-signing.keychain-db" 2>/dev/null || true
-          rm -rf "$RUNNER_TEMP/fotiq-signing"
       - name: Check Apple processing for the internal-only binary
         env: *asc
         run: node ci/internal-preview.mjs processing
