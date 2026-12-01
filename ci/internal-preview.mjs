@@ -3,10 +3,10 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const appId = '6840616070';
-const buildNumber = '135.6';
+const buildNumber = '135.7';
 const origin = 'https://api.appstoreconnect.apple.com';
 const emailDigest = 'e7c2eacefeed42cccb92794f65823d179b0037fcc3624c8086bf2b60679d9d1a';
-const key = createPrivateKey(process.env.ASC_KEY_P8);
+const key = process.env.ASC_KEY_P8 ? createPrivateKey(process.env.ASC_KEY_P8) : null;
 const enc = value => Buffer.from(JSON.stringify(value)).toString('base64url');
 
 async function api(path, body) {
@@ -69,7 +69,16 @@ async function matchingDistributionCert() {
 async function distributionMaterials() {
   const directory = process.env.RUNNER_TEMP + '/fotiq-signing';
   console.log('Waiting for distribution certificate matching this runner’s CSR');
-  let cert;
+  let cert = await matchingDistributionCert();
+  if (!cert) {
+    const csrContent = readFileSync(directory + '/FOTIQ-135-7.certSigningRequest', 'utf8');
+    try {
+      await api('/v1/certificates', {data: {type: 'certificates', attributes: {certificateType: 'IOS_DISTRIBUTION', csrContent}}});
+    } catch (error) {
+      if (!/^(403|409) /.test(error.message)) throw error;
+      console.log('Certificate issuance requires the Account Holder: ' + error.message);
+    }
+  }
   for (let i = 0; i < 80; i++) {
     cert = await matchingDistributionCert();
     if (cert) break;
@@ -82,7 +91,7 @@ async function distributionMaterials() {
     const ids = await list('/v1/bundleIds?filter[identifier]=' + bundle);
     const target = ids.find(b => b.attributes.identifier === bundle);
     if (!target) throw new Error('Missing Apple bundle registration for ' + bundle);
-    const name = 'FOTIQ Internal 135.6 ' + suffix;
+    const name = 'FOTIQ Internal 135.7 ' + suffix;
     const query = '/v1/profiles?filter[name]=' + encodeURIComponent(name) + '&include=certificates,bundleId';
     async function matchingProfile() {
       const result = await api(query);
@@ -112,6 +121,9 @@ async function distributionMaterials() {
 }
 
 async function run() {
+  if (!key || !process.env.ASC_KEY_ID || !process.env.ASC_ISSUER_ID) {
+    throw new Error('Missing active App Store Connect upload credentials in repository Actions secrets');
+  }
   if (process.argv[2] === 'signing') return distributionMaterials();
   if (process.argv[2] === 'preflight') {
     await targetGroup();
@@ -126,6 +138,16 @@ async function run() {
     if (binary?.attributes.expired || ['INVALID','FAILED'].includes(binary?.attributes.processingState)) throw new Error('Apple rejected or expired this binary');
     if (binary?.attributes.processingState === 'VALID') {
       if (binary.attributes.buildAudienceType !== 'INTERNAL_ONLY') throw new Error('Unexpected build audience');
+      const group = await targetGroup();
+      const memberships = () => list('/v1/betaGroups/' + group + '/relationships/builds');
+      if (!(await memberships()).some(item => item.id === binary.id)) {
+        await api('/v1/betaGroups/' + group + '/relationships/builds', {data: [{type: 'builds', id: binary.id}]});
+      }
+      if (!(await memberships()).some(item => item.id === binary.id)) {
+        await delay(30000);
+        continue;
+      }
+      console.log('Build is assigned to the approved internal tester group');
       console.log('Apple has processed the internal-only FOTIQ 1.0.0 (' + buildNumber + ') binary');
       return;
     }
