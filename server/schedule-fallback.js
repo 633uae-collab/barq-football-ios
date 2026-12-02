@@ -2,6 +2,7 @@
 
 const { ServiceError } = require('./provider');
 const profiles = require('./player-profile');
+const {portraitIndex, officialPhoto} = require('./premier-portraits');
 const identities = require('./schedule-identities.json');
 const OFFSET = 4_000_000_000;
 const base = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
@@ -149,8 +150,8 @@ function details(body, expected) {
   return { match: m, events, lineups, statistics };
 }
 class ScheduleFallback {
-  constructor({ fetchImpl = fetch, now = Date.now } = {}) {
-    this.fetch = fetchImpl; this.now = now; this.cache = new Map(); this.pending = new Map();
+  constructor({ fetchImpl = fetch, now = Date.now, premierPortraits = false } = {}) {
+    this.fetch = fetchImpl; this.now = now; this.premierPortraits = premierPortraits; this.cache = new Map(); this.pending = new Map();
   }
   async cached(key, ttl, load) {
     const entry = this.cache.get(key);
@@ -230,9 +231,31 @@ class ScheduleFallback {
       return { league: { id, name: league.name }, ...lists(all), ...this.meta() };
     });
   }
+  async portraits(leagueId, season) {
+    if (!this.premierPortraits || leagueId !== 39 || !season) return;
+    return this.cached('portraits/' + season, 3600000, async () => {
+      try {
+        const response = await this.fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
+          redirect: 'error', signal: AbortSignal.timeout(3000)
+        });
+        if (response.ok) return portraitIndex(await response.json(), season);
+        await response.body?.cancel();
+      } catch { /* A missing image must not block match or player information. */ }
+      return new Map();
+    });
+  }
   roster(slug, club, season) {
-    return this.cached('roster/'+slug+'/'+club+'/'+season,3600000,
-      () => this.read(slug+'/teams/'+club+'/roster?enable=stats&season='+season));
+    return this.cached('roster/'+slug+'/'+club+'/'+season,3600000, async () => {
+      const [squad, photos] = await Promise.all([
+        this.read(slug+'/teams/'+club+'/roster?enable=stats&season='+season),
+        this.portraits(slug === 'eng.1' ? 39 : null, season)
+      ]);
+      for (const player of squad.athletes || []) {
+        const photo = officialPhoto(photos, squad.team?.displayName, player.displayName);
+        if (!player.headshot?.href && photo) player.headshot = {href: photo};
+      }
+      return squad;
+    });
   }
   currentSeason(id) {
     const league = leagueById.get(id);
@@ -332,9 +355,14 @@ class ScheduleFallback {
   async match(id) {
     const external = id === knownMatch.id ? knownMatch.external : externalId(id - OFFSET);
     if (!external) throw unavailable();
-    return this.cached('match/' + id, 30000, async () => ({
-      ...details(await this.read('all/summary?event=' + external), id), ...this.meta()
-    }));
+    return this.cached('match/' + id, 30000, async () => {
+      const summary = details(await this.read('all/summary?event=' + external), id);
+      const photos = await this.portraits(summary.match.league.id, summary.match.league.season);
+      for (const side of summary.lineups) for (const {player} of [...side.startXI, ...side.substitutes]) {
+        player.photo ||= officialPhoto(photos, side.team.name, player.name);
+      }
+      return {...summary, ...this.meta()};
+    });
   }
 }
 module.exports = { ScheduleFallback, OFFSET };

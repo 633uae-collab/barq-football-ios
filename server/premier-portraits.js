@@ -1,0 +1,29 @@
+'use strict';
+
+const normalize = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '')
+  .toLowerCase().replace(/[^\p{L}]+/gu, ' ').trim();
+const names = new Map(Object.entries({
+  'Manchester City': 'Man City', 'Manchester United': 'Man Utd', 'Nottingham Forest': "Nott'm Forest",
+  'Newcastle United': 'Newcastle', 'Tottenham Hotspur': 'Spurs', 'Brighton & Hove Albion': 'Brighton',
+  'AFC Bournemouth': 'Bournemouth', 'Leeds United': 'Leeds'
+}));
+function portraitIndex(body, season) {
+  const firstDeadline = body.events?.[0]?.deadline_time;
+  if (!firstDeadline || new Date(firstDeadline).getUTCFullYear() !== season) return new Map();
+  const clubs = new Map(body.teams.map(t => [t.id, normalize(t.name)]));
+  const index = new Map();
+  for (const p of body.elements) {
+    if (!clubs.has(p.team) || !Number.isSafeInteger(p.code) || p.photo !== p.code + '.jpg') continue;
+    const aliases = new Set([normalize(p.first_name + ' ' + p.second_name), normalize(p.first_name + ' ' + p.web_name)]);
+    for (const name of aliases) {
+      if (!name.includes(' ')) continue;
+      const key = clubs.get(p.team) + '/' + name;
+      index.set(key, index.has(key) ? null : 'https://resources.premierleague.com/premierleague25/photos/players/110x140/' + p.code + '.png');
+    }
+  }
+  return index;
+}
+function officialPhoto(index, club, playerName) {
+  return index?.get(normalize(names.get(club) || club) + '/' + normalize(playerName)) || undefined;
+}
+module.exports = { portraitIndex, officialPhoto };
