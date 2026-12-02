@@ -1,6 +1,7 @@
 'use strict';
 
 const { ServiceError } = require('./provider');
+const profiles = require('./player-profile');
 const identities = require('./schedule-identities.json');
 const OFFSET = 4_000_000_000;
 const base = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
@@ -127,7 +128,7 @@ function details(body, expected) {
       id: externalId(p.athlete.id) ? OFFSET + Number(p.athlete.id) : undefined,
       photo: externalId(p.athlete.id) ? (p.athlete.headshot?.href || p.media?.headshot?.href) : undefined,
       number: /^\d+$/.test(p.jersey) ? +p.jersey : undefined,
-      pos: p.position?.abbreviation } });
+      pos: p.position?.abbreviation, matchStats: p.stats?.length ? profiles.values(p.stats) : undefined } });
     const starters = players.filter(p => p.starter === true);
     const grid = lineupGrid(starters, r.formation);
     const manager = r.headCoach || r.coach || r.coaches?.find(c => c.isHeadCoach === true);
@@ -193,7 +194,20 @@ class ScheduleFallback {
       if (club?.id !== id || team(recent.team)?.id !== id) throw unavailable();
       const filtered = [...rows(upcoming), ...rows(recent)].filter(m => m.home.id === id || m.away.id === id);
       const { next, last } = lists(filtered);
-      return { team: club, next: next.slice(0, 10), last: last.slice(0, 10), ...this.meta() };
+      let squad;
+      const competition = filtered.map(f => f.league).find(l => leagueById.has(l.id) && l.season);
+      if (competition) {
+        try {
+          const roster = await this.roster(leagueById.get(competition.id).slug, external, competition.season);
+          if (team(roster.team)?.id === id && roster.season?.year === competition.season && Array.isArray(roster.athletes)) {
+            squad = roster.athletes.filter(a => externalId(a.id) && a.displayName).map(a => ({
+              id: OFFSET + Number(a.id), name: a.displayName, photo: a.headshot?.href, age: a.age,
+              number: /^\d+$/.test(a.jersey) ? Number(a.jersey) : undefined, pos: a.position?.displayName
+            }));
+          }
+        } catch { /* Keep the club and its matches available. */ }
+      }
+      return { team: club, next: next.slice(0, 10), last: last.slice(0, 10), squad, ...this.meta() };
     });
   }
   async league(id, day) {
@@ -216,11 +230,55 @@ class ScheduleFallback {
       return { league: { id, name: league.name }, ...lists(all), ...this.meta() };
     });
   }
+  roster(slug, club, season) {
+    return this.cached('roster/'+slug+'/'+club+'/'+season,3600000,
+      () => this.read(slug+'/teams/'+club+'/roster?enable=stats&season='+season));
+  }
+  currentSeason(id) {
+    const league = leagueById.get(id);
+    if (!league) throw unavailable();
+    return this.cached('season/'+id,3600000,async () => {
+      const data=await this.read(league.slug+'/scoreboard');
+      const meta=data.leagues?.find(l=>identities.leagues[l.id]?.[0]===id);
+      if (!Number.isInteger(meta?.season?.year)) throw unavailable();
+      return meta.season.year;
+    });
+  }
+  catalog() {
+    const leagues=[...leagueById.values()].map(({id,name})=>({id,name,logo:'https://media.api-sports.io/football/leagues/'+id+'.png'}));
+    return {total:leagues.length,leagues,order:leagues.map(l=>l.id),...this.meta()};
+  }
+  async search(query) {
+    return this.cached('search/'+query,300000,async () => {
+      const raw=await this.read(encodeURIComponent(query)+'&limit=20&sport=soccer','https://site.web.api.espn.com/apis/search/v2?query=');
+      if (!Array.isArray(raw.results)) throw unavailable();
+      const teams=[],players=[];
+      for (const group of raw.results) for (const item of group.contents || []) {
+        const m=/^s:600~(?:l:\d+~)?([at]):(\d+)$/.exec(item.uid || '');
+        if (!m || !item.displayName) continue;
+        const ref={id:m[2],displayName:item.displayName,logo:item.image?.default};
+        if (m[1]==='t' && group.type==='team') teams.push(team(ref));
+        if (m[1]==='a' && group.type==='player') players.push({id:OFFSET+Number(m[2]),name:item.displayName,photo:item.image?.default});
+      }
+      const leagues=this.catalog().leagues.filter(l=>l.name.toLowerCase().includes(query.toLowerCase()));
+      return {teams:teams.filter(Boolean),players,leagues,matches:[],...this.meta()};
+    });
+  }
+  player(id,context) { return profiles.playerProfile(this,id,context,{leagueById,reverseTeams,team}); }
+  async recent(id, league, season) {
+    const comp=leagueById.get(league);
+    if (!comp || id<=OFFSET) throw unavailable();
+    return this.cached('recent/'+id+'/'+league+'/'+season,900000,async () => {
+      const data=await this.read(comp.slug+'/athletes/'+(id-OFFSET)+'/gamelog?season='+season,'https://site.web.api.espn.com/apis/common/v3/sports/soccer/');
+      if (!data.filters?.some(f=>f.name==='season' && Number(f.value)===season)) throw unavailable();
+      return profiles.recentGames(data);
+    });
+  }
   async leaders(teamId, leagueId, season) {
     const league = leagueById.get(leagueId), external = reverseTeams.get(teamId) || externalId(teamId - OFFSET);
     if (!league || !external) throw unavailable();
     return this.cached(`leaders/${teamId}/${leagueId}/${season}`, 3600000, async () => {
-      const body = await this.read(`${league.slug}/teams/${external}/roster?enable=stats&season=${season}`);
+      const body = await this.roster(league.slug,external,season);
       if (team(body.team)?.id !== teamId || body.season?.year !== season || !Array.isArray(body.athletes)) throw unavailable();
       const leaders = {};
       for (const athlete of body.athletes) {
@@ -241,6 +299,18 @@ class ScheduleFallback {
       }
       return { team: teamId, league: leagueId, season, leaders, ...this.meta() };
     });
+  }
+  async topPlayers(leagueId, season, kind) {
+    const league = leagueById.get(leagueId);
+    if (!league) throw unavailable();
+    const data = await this.cached('top/' + leagueId + '/' + season, 900000, () =>
+      this.read(league.slug + '/statistics?season=' + season, 'https://site.web.api.espn.com/apis/site/v2/sports/soccer/'));
+    if (data.league?.slug !== league.slug || data.season?.year !== season) throw unavailable();
+    const category = data.stats?.find(r => r.name === (kind === 'topscorers' ? 'goalsLeaders' : 'assistsLeaders'));
+    if (!Array.isArray(category?.leaders)) throw unavailable();
+    return {players: category.leaders.flatMap(({athlete}) => externalId(athlete?.id) && athlete.displayName
+      ? [{id: OFFSET + Number(athlete.id), name: athlete.displayName, photo: athlete.headshot?.href,
+          team: team(athlete.team), ...profiles.values(athlete.statistics || [])}] : []), ...this.meta()};
   }
   async standings(leagueId, season) {
     const league = leagueById.get(leagueId);

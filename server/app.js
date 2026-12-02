@@ -48,7 +48,9 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
         throw new ServiceError('INVALID_SEASON', 400);
       return Number(raw);
     }
-    const c = await catalog();
+    let c;
+    try { c = await catalog(); }
+    catch (e) { if (schedules?.currentSeason && scheduleFallbackErrors.has(e.code)) return schedules.currentSeason(leagueId); throw e; }
     const year = c.data.find(r => r.league.id === leagueId)?.seasons?.find(s => s.current)?.year;
     if (!year) throw new ServiceError('CURRENT_SEASON_UNAVAILABLE', 404);
     return year;
@@ -92,7 +94,10 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       replay: observations ? 'observed_snapshots_only' : 'original_recordings_missing', replayPersistent: !!observations && storageMode === 'persistent' });
   });
   app.get('/api/catalog', async (_req, res) => {
-    const r = await catalog(); const leagues = r.data.map(N.league);
+    let r;
+    try { r = await catalog(); }
+    catch (e) { if (schedules?.catalog && scheduleFallbackErrors.has(e.code)) return res.json(schedules.catalog()); throw e; }
+    const leagues = r.data.map(N.league);
     res.json({ total: leagues.length, leagues, order: leagues.map(l => l.id), fetchedAt: r.fetchedAt, stale: r.stale });
   });
   app.get('/api/fixtures', async (req, res) => {
@@ -103,7 +108,15 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   const matchDetail = async fixtureId => {
     const r = await get('/fixtures', { id: fixtureId, timezone: TZ });
     const f = r.data[0]; if (!f) throw new ServiceError('MATCH_NOT_FOUND', 404);
-    const detail = { match: N.fixture(f), events: f.events || [], lineups: (f.lineups || []).map(l => ({ ...l, status: l.status ?? "official" })),
+    const detail = { match: N.fixture(f), events: f.events || [], lineups: (f.lineups || []).map(l => {
+      const ratings=f.players?.find(t=>t.team?.id===l.team?.id)?.players || [];
+      const withStats=entries=>entries?.map(entry=>{
+        const row=ratings.find(p=>p.player?.id && p.player.id===entry.player?.id);
+        return row?.statistics?.[0] ? {player:{...entry.player,photo:entry.player.photo || row.player.photo,
+          matchStats:N.playerStat(row.statistics[0])}} : entry;
+      });
+      return {...l,startXI:withStats(l.startXI),substitutes:withStats(l.substitutes),status:l.status ?? 'official'};
+    }),
       statistics: f.statistics || [], fetchedAt: r.fetchedAt, stale: r.stale };
     observations?.record(detail);
     return detail;
@@ -194,7 +207,12 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   });
   for (const kind of ['topscorers', 'topassists']) app.get(`/api/${kind}/:id`, async (req, res) => {
     const leagueId = id(req.params.id), season = await currentSeason(leagueId, req.query.season);
-    const r = await get(`/players/${kind}`, { league: leagueId, season }, 3600000);
+    let r;
+    try { r = await get(`/players/${kind}`, { league: leagueId, season }, 3600000); }
+    catch (error) {
+      if (!(error instanceof ServiceError) || !schedules?.topPlayers) throw error;
+      return res.json(await schedules.topPlayers(leagueId, season, kind));
+    }
     res.json({ players: r.data.map(N.topPlayer), stale: r.stale });
   });
   app.get('/api/league/:id', async (req, res) => {
@@ -206,44 +224,75 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     const team = id(req.params.id);
     const info = await get('/teams', { id: team }, 86400000);
     if (!info.data[0]) throw new ServiceError('TEAM_NOT_FOUND', 404);
-    // No silent partial success: retry UI must know when any requested section failed.
-    const [next, last, squad, transfers] = await Promise.all([
-      get('/fixtures', { team, next: 10, timezone: TZ }, 300000),
-      get('/fixtures', { team, last: 10, timezone: TZ }, 300000),
-      get('/players/squads', { team }, 86400000), get('/transfers', { team }, 86400000)
-    ]);
-    res.json({ ...info.data[0], next: next.data.map(N.fixture), last: last.data.map(N.fixture),
-      squad: (squad.data[0]?.players || []).map(p => ({ ...p, pos: p.position })),
-      transfers: transfers.data.flatMap(p => (p.transfers || []).map(t => ({ player: p.player, date: t.date,
-        type: t.type, in: t.teams?.in || {}, out: t.teams?.out || {} }))),
-      stale: [info, next, last, squad, transfers].some(r => r.stale) });
+    const parts = await Promise.allSettled([get('/fixtures',{team,next:10,timezone:TZ},300000),
+      get('/fixtures',{team,last:10,timezone:TZ},300000),get('/players/squads',{team},86400000),get('/transfers',{team},86400000)]);
+    const [next,last,squad,transfers]=parts.map(p=>p.status==='fulfilled'?p.value:undefined);
+    res.json({...info.data[0],next:next?.data.map(N.fixture),last:last?.data.map(N.fixture),
+      squad:squad?.data[0]?.players?.map(p=>({...p,pos:p.position})),
+      transfers:transfers?.data.flatMap(p=>(p.transfers || []).map(t=>({player:p.player,date:t.date,
+        type:t.type,in:t.teams?.in || {},out:t.teams?.out || {}}))),missing:['next','last','squad','transfers'].filter((_,i)=>parts[i].status==='rejected'),
+      stale:[info,next,last,squad,transfers].some(r=>r?.stale)});
   });
-  app.get('/api/player/:id', async (req, res) => {
-    const player = id(req.params.id);
-    let season = req.query.season;
-    if (season === undefined) {
-      const r = await get('/players/seasons', { player }, 86400000);
-      season = Math.max(...r.data.filter(Number.isInteger));
+  app.get('/api/player/:id', async (req,res) => {
+    const player=id(req.params.id);
+    const raw=req.query;
+    if (raw.season!==undefined && (!/^20\d{2}$/.test(raw.season) || +raw.season>new Date().getUTCFullYear()+1)) throw new ServiceError('INVALID_SEASON',400);
+    const context={season:raw.season && Number(raw.season),team:raw.team && id(raw.team),league:raw.league && id(raw.league),
+      name:typeof raw.name==='string'?raw.name.slice(0,120):'',number:Number(raw.number)};
+    const alternate=()=>schedules.player(player,context);
+    if (schedules?.player && player>=OFFSET) return res.json(await alternate());
+    try {
+      let season=context.season;
+      if (!season) {
+        const seasons=await get('/players/seasons',{player},86400000);
+        season=Math.max(...seasons.data.filter(Number.isInteger));
+        if (!Number.isInteger(season)) throw new ServiceError('PLAYER_SEASON_UNAVAILABLE',404);
+      }
+      const result=await get('/players',{id:player,season},3600000);
+      const data=result.data.find(p=>p.player?.id===player);
+      if (!data) throw new ServiceError('PLAYER_NOT_FOUND',404);
+      const stats=(data.statistics || []).map(N.playerStat);
+      res.json({player:data.player,stats,season,stale:result.stale});
+    } catch (e) {
+      if (!schedules?.player || !context.team || !context.league || !context.name || !(context.number>0)) throw e;
+      res.json(await alternate());
     }
-    if (!Number.isInteger(Number(season)) || Number(season) < 2000 || Number(season) > new Date().getUTCFullYear() + 1)
-      throw new ServiceError('PLAYER_SEASON_UNAVAILABLE', 404);
-    const r = await get('/players', { id: player, season }, 3600000);
-    if (!r.data[0]) throw new ServiceError('PLAYER_NOT_FOUND', 404);
-    res.json({ player: r.data[0].player, stats: (r.data[0].statistics || []).map(N.playerStat), stale: r.stale });
+  });
+  app.get('/api/player/:id/recent', async(req,res)=>{
+    const player=id(req.params.id),league=id(req.query.league),season=await currentSeason(league,req.query.season);
+    if (player>=OFFSET && schedules?.recent) return res.json({matches:await schedules.recent(player,league,season)});
+    const team=id(req.query.team);
+    const games=await get('/fixtures',{team,league,season,last:8,timezone:TZ},900000);
+    const ids=games.data.map(g=>g.fixture.id);
+    if (!ids.length) return res.json({matches:[]});
+    const details=await get('/fixtures',{ids:ids.join('-'),timezone:TZ},900000);
+    const matches=details.data.flatMap(g=>{
+      const side=g.players?.find(t=>t.team?.id===team);
+      const stats=side?.players?.find(p=>p.player?.id===player)?.statistics?.[0];
+      if (!(stats?.games?.minutes>0)) return [];
+      return [{id:g.fixture.id,date:g.fixture.date,opponent:(g.teams.home.id===team?g.teams.away:g.teams.home).name,
+        league:g.league.name,...N.playerStat(stats)}];
+    }).sort((a,b)=>Date.parse(b.date)-Date.parse(a.date));
+    res.json({matches});
   });
   app.get('/api/search', async (req, res) => {
     if (typeof req.query.q !== 'string' || req.query.q.trim().length > 80) throw new ServiceError('INVALID_QUERY', 400);
     const q = req.query.q.trim();
     if (q.length < 3) return res.json({ q, teams: [], leagues: [], players: [], matches: [], notes: ['Enter at least 3 characters'] });
-    const aliases = { 'برشلونة': 'Barcelona', 'ريال مدريد': 'Real Madrid', 'ليفربول': 'Liverpool', 'مانشستر سيتي': 'Manchester City', 'باريس': 'Paris Saint Germain', 'الهلال': 'Al Hilal', 'النصر': 'Al Nassr', 'العين': 'Al Ain' };
+    const aliases = { 'أرسنال':'Arsenal','آرسنال':'Arsenal','ارسنال':'Arsenal','صلاح':'Mohamed Salah','دوري أبطال أوروبا':'UEFA Champions League','برشلونة': 'Barcelona', 'ريال مدريد': 'Real Madrid', 'ليفربول': 'Liverpool', 'مانشستر سيتي': 'Manchester City', 'باريس': 'Paris Saint Germain', 'الهلال': 'Al Hilal', 'النصر': 'Al Nassr', 'العين': 'Al Ain' };
     const search = aliases[q] || q;
-    const [teams, leagues, players] = await Promise.all([
-      get('/teams', { search }, 3600000), get('/leagues', { search }, 3600000),
-      search.length >= 4 ? get('/players/profiles', { search }, 86400000) : Promise.resolve({ data: [], stale: false })
-    ]);
-    res.json({ q, translated: search === q ? undefined : search, teams: teams.data.map(t => t.team),
-      leagues: leagues.data.map(N.league), players: players.data.map(p => p.player), matches: [], stale: teams.stale || leagues.stale || players.stale,
-      notes: ['Match search is not restored yet', ...(search.length < 4 ? ['Player search requires at least 4 characters'] : [])] });
+    const sections=await Promise.allSettled([get('/teams',{search},3600000),get('/leagues',{search},3600000),
+      search.length>=4?get('/players/profiles',{search},86400000):Promise.resolve({data:[]})]);
+    const [teams,leagues,players]=sections.map(p=>p.value);
+    let other;
+    if (sections.some(p=>p.status==='rejected')) {
+      if (!schedules?.search) throw sections.find(p=>p.status==='rejected').reason;
+      try { other=await schedules.search(search); }
+      catch (e) { if (!sections.some(p=>p.value?.data?.length)) throw e; }
+    }
+    res.json({q,translated:search!==q?search:undefined, teams:teams?.data.map(t=>t.team) ?? other?.teams ?? [],
+      leagues:leagues?.data.map(N.league) ?? other?.leagues ?? [],players:players?.data.map(p=>p.player) ?? other?.players ?? [],matches:[],
+      missing:other?[]:['teams','leagues','players'].filter((_,i)=>sections[i].status==='rejected')});
   });
   app.put('/api/prefs/:device', (req, res) => {
     // Never acknowledge a snapshot we cannot retain. iOS keeps its durable outbox on 503.
@@ -264,13 +313,25 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   });
   // Optional module: absent dependencies must still fail explicitly, never report fake success.
   if (observations) {
-    app.get('/api/insights/:id', async (req, res) => res.json(observations.analyze(await matchDetail(id(req.params.id)))));
+    const observedMatch=async fixture=>{
+      try { return await matchDetail(fixture); }
+      catch(e) { if (schedules && (fixture>=OFFSET || scheduleFallbackErrors.has(e.code))) return schedules.match(fixture,today()); throw e; }
+    };
+    app.get('/api/insights/:id', async (req, res) => res.json(observations.analyze(await observedMatch(id(req.params.id)))));
     app.get('/api/feed', async (_req, res) => {
-      const r = await get('/fixtures', { live: 'all', timezone: TZ }, 60000);
+      let r;
+      try { r=await get('/fixtures',{live:'all',timezone:TZ},60000); }
+      catch(e) {
+        if (!schedules || !scheduleFallbackErrors.has(e.code)) throw e;
+        const day=await schedules.fixtures(today());
+        r={...day,data:day.fixtures.filter(f=>require('./observations').live.has(f.status.short)).map(f=>({fixture:{id:f.id}}))};
+      }
       if (r.stale) throw new ServiceError('ANALYST_DATA_STALE');
       // Bound API usage. Tracking reports only matches actually sampled, not all live matches.
       const selected = r.data.slice(0, 5);
-      const results = await Promise.all(selected.map(f => matchDetail(f.fixture.id).then(d => observations.analyze(d))));
+      const checks=await Promise.allSettled(selected.map(f=>observedMatch(f.fixture.id).then(d=>observations.analyze(d))));
+      const results=checks.filter(p=>p.status==='fulfilled').map(p=>p.value);
+      if (checks.length && !results.length) throw checks[0].reason;
       res.json({ tracking: results.filter(r => r.status === 'tracking').length,
         insights: results.flatMap(r => r.insights).sort((a, b) => b.at - a.at),
         engine: 'statistical-rules-v1', liveTotal: r.data.length, fetchedAt: r.fetchedAt });

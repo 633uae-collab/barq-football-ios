@@ -36,7 +36,8 @@ class Observations {
     this.prune();
     const row = this.storage.q('SELECT body FROM observations WHERE fixture=? ORDER BY seq LIMIT 1 OFFSET ?', [id, step])[0];
     if (!row) throw new ServiceError('REPLAY_STEP_NOT_RECORDED', 404);
-    return { ...JSON.parse(row.body), recorded: true, source: 'API-Football observation' };
+    const detail=JSON.parse(row.body);
+    return { ...detail, recorded:true, source:(detail.source || 'API-Football')+' observation' };
   }
   analyze(detail) {
     this.record(detail);
@@ -49,7 +50,7 @@ class Observations {
     if (!previous) return result;
     const old = JSON.parse(previous.body);
     // Do not compare different halves, resets, missing fields, or stale snapshots.
-    if (old.match.status.short !== m.status.short || old.stale) return result;
+    if (old.match.status.short !== m.status.short || old.stale || old.source !== detail.source) return result;
     const stat = (d, team, type) => {
       const v = d.statistics?.find(x => x.team?.id === team)?.statistics?.find(x => x.type === type)?.value;
       return typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
@@ -65,7 +66,7 @@ class Observations {
       result.insights.push({ id: insightId, fixture: m.id, minute: m.status.elapsed || 0, type: 'pressure', level: 'info', team: team.name,
         title: `تفوق في التسديد على المرمى: ${team.name}`,
         body: `سجّل ${team.name} ${shots} تسديدات على المرمى مقابل ${against} خلال آخر ${minutes} دقائق مرصودة. قراءة إحصائية وليست توقعاً بتسجيل هدف.`,
-        nums: { shotsOnGoal: shots, opponentShotsOnGoal: against, observedMinutes: minutes, source: 'API-Football', engine: 'statistical-rules-v1' },
+        nums: { shotsOnGoal: shots, opponentShotsOnGoal: against, observedMinutes: minutes, source: detail.source || 'API-Football', engine: 'statistical-rules-v1' },
         at: detail.fetchedAt, match: { home: m.home.name, away: m.away.name, homeLogo: m.home.logo, awayLogo: m.away.logo,
           league: m.league.name, score: `${m.goals.home ?? '-'} - ${m.goals.away ?? '-'}` } });
     }
