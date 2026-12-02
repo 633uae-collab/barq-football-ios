@@ -159,7 +159,13 @@ struct Scoreboard: View {
     var body: some View {
         VStack(spacing: 14) {
             NavigationLink(value: Route.league(f.league.id)) {
-                HStack { RemoteImage(url: f.league.logo, fallback: "trophy", size: 22); Text(f.league.name).font(.caption.bold()); if let r = f.league.round { Text(r).font(.caption).foregroundStyle(.secondary) } }
+                VStack(spacing: 2) {
+                    HStack(spacing: 5) {
+                        RemoteImage(url: f.league.logo, fallback: "trophy", size: 17)
+                        Text(f.league.name).font(.caption.weight(.semibold))
+                    }
+                    if let round = f.league.round { Text(round).font(.caption2).foregroundStyle(.secondary) }
+                }
             }.buttonStyle(.plain)
             HStack(alignment: .top) {
                 team(f.home)
@@ -189,7 +195,7 @@ struct Scoreboard: View {
     }
     func team(_ t: TeamRef) -> some View {
         NavigationLink(value: Route.team(t.id)) {
-            VStack(spacing: 8) { RemoteImage(url: t.logo, size: 70); Text(t.name).accessibilityIdentifier("score-team-\(f.id)-\(t.id)").font(.subheadline.bold()).multilineTextAlignment(.center) }.frame(maxWidth: .infinity)
+            VStack(spacing: 8) { RemoteImage(url: t.logo, size: 58); Text(t.name).accessibilityIdentifier("score-team-\(f.id)-\(t.id)").font(.subheadline.bold()).multilineTextAlignment(.center) }.frame(maxWidth: .infinity)
         }.buttonStyle(.plain)
     }
 }
@@ -435,13 +441,13 @@ struct LineupSection: View {
                 }
                 HStack {
                     RemoteImage(url: l.team.logo, size: 24)
-                    Text(l.formation ?? "").font(.headline.monospacedDigit())
+                    Text(l.team.name).font(.subheadline.bold()).lineLimit(1)
                     Text(l.status == "official" ? "تشكيلة رسمية" : l.status == "expected" ? "تشكيلة متوقعة" : "حالة التشكيلة غير مؤكدة")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    if let c = l.coach?.name { Label(c, systemImage: "person.crop.square").font(.caption) }
+                    if let coach = l.coach?.name { Label(coach, systemImage: "person.crop.square").font(.caption) }
                 }
-                Pitch(players: l.startXI.map(\.player))
+                Pitch(players: l.startXI.map(\.player), formation: l.formation)
                 if let subs = l.substitutes, !subs.isEmpty {
                     SectionHeader(title: "الاحتياط", symbol: "arrow.up.arrow.down")
                     ForEach(subs, id: \.player.name) { s in

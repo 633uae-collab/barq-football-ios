@@ -45,6 +45,20 @@ final class HomeLayoutUITests: XCTestCase {
         details.tap()
         XCTAssertTrue(details.isSelected)
 
+        app.buttons["match-tab-lineups"].tap()
+        let players = app.descendants(matching: .any)
+        let liverpoolKeeper = players["lineup-player-280"].firstMatch
+        XCTAssertTrue(liverpoolKeeper.waitForExistence(timeout: 8))
+        let arsenal = app.segmentedControls.buttons["Arsenal"]
+        arsenal.tap()
+        XCTAssertTrue(players["lineup-player-19465"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertFalse(liverpoolKeeper.exists)
+        app.swipeUp(velocity: .slow)
+        let pitch = XCTAttachment(screenshot: app.screenshot())
+        pitch.name = "FOTIQ lineup"
+        pitch.lifetime = .keepAlways
+        add(pitch)
+
         app.terminate()
         app.launchArguments = ["-screen", "match", "-id", "1490586", "-lang", "ar",
                                "-apiOverride", "https://127.0.0.1:8443"]
