@@ -516,11 +516,20 @@ struct LineupSection: View {
                     GlassCard {
                         HStack(spacing: 12) {
                             let fallback = portraitAddress(id: coach.id, kind: "coachs")
-                            RemoteImage(url: validPortrait(coach.photo) ?? fallback, alternateURL: fallback, fallback: "person.crop.square", size: 48, circle: true)
-                                .background(.primary.opacity(0.07), in: Circle())
+                            let iraola = coach.id == 2108 && name.caseInsensitiveCompare("Andoni Iraola") == .orderedSame
+                            Group {
+                                if iraola {
+                                    Image("Coach2108").resizable().scaledToFill().frame(width:48,height:48).clipShape(Circle())
+                                } else {
+                                    RemoteImage(url:validPortrait(coach.photo) ?? fallback, alternateURL:fallback, fallback:"person.crop.square", size:48, circle:true)
+                                }
+                            }.background(.primary.opacity(0.07), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("المدرب").font(.caption).foregroundStyle(.secondary)
                                 Text(verbatim: name).font(.subheadline.bold()).accessibilityIdentifier("lineup-coach-name")
+                                if iraola, let source = URL(string:"https://commons.wikimedia.org/wiki/File:Andoni_Iraola_in_a_press_conference_for_AFC_Bournemouth,_2026_(cropped).webp") {
+                                    Link("AFC Bournemouth · CC BY 4.0",destination:source).font(.caption2).foregroundStyle(.secondary)
+                                }
                             }
                         }
                     }

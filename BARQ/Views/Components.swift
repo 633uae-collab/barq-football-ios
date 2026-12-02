@@ -2,6 +2,7 @@
 // Only each number is LTR; never force the home/away pair to LTR inside an RTL row.
 import SwiftUI
 import Network
+import CryptoKit
 
 /// Remote image with in-memory cache, shared disk URLCache and retry (AsyncImage gives up on the first
 /// failure/cancellation, which left placeholder shields in fast-scrolling carousels).
@@ -42,6 +43,12 @@ final class ImageStore {
             }
         }
     }
+    private func isProviderPlaceholder(_ data: Data, url: URL) -> Bool {
+        guard data.count == 8624, url.host == "media.api-sports.io" else { return false }
+        // The upstream CDN returns this stock silhouette as a successful image response.
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() ==
+            "575e4487e3942dd820fe682e8b81f9c59b0b0d60265433ce5bd1884db4004035"
+    }
     func image(_ url: URL) async -> UIImage? {
         let key = url.absoluteString as NSString
         if let i = mem.object(forKey: key) { return i }
@@ -55,7 +62,7 @@ final class ImageStore {
                     mem.setObject(local, forKey: key)
                     return local
                 }
-                if let bytes = await LaunchHomeCache.shared.imageBytes(key as String), let image = UIImage(data: bytes) {
+                if let bytes = await LaunchHomeCache.shared.imageBytes(key as String), !isProviderPlaceholder(bytes, url:url), let image = UIImage(data: bytes) {
                     let decoded = image.preparingForDisplay() ?? image
                     mem.setObject(decoded, forKey: key)
                     return decoded
@@ -63,7 +70,7 @@ final class ImageStore {
                 for attempt in 0..<2 {
                     if let (data, response) = try? await session.data(from: url),
                        (response as? HTTPURLResponse)?.statusCode == 200,
-                       let image = UIImage(data: data) {
+                       !isProviderPlaceholder(data, url:url), let image = UIImage(data: data) {
                         let decoded = image.preparingForDisplay() ?? image
                         let control = (response as? HTTPURLResponse)?.value(forHTTPHeaderField: "Cache-Control") ?? ""
                         if !control.lowercased().contains("no-store") {

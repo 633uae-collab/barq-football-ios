@@ -43,6 +43,9 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads((root / (capture + ".json")).read_text())
             # Historical provider response, played back with the current receipt time.
             body["fetchedAt"] = datetime.now(timezone.utc).timestamp() * 1000
+        elif url.path == "/review/api/search" and parse_qs(url.query).get("q",[""])[0].lower() == "havertz":
+            archive = json.loads((root / "real-profile-review.json").read_text())
+            body = {"q":"Havertz","players":[archive["profile"]["player"]],"teams":[],"leagues":[],"matches":[]}
         elif url.path.startswith("/review/api/player/4000231182"):
             archive = json.loads((root / "real-profile-review.json").read_text())
             section = url.path.rsplit("/",1)[-1]

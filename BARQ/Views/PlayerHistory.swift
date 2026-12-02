@@ -70,6 +70,12 @@ private struct CupPicture {
         case "fifa club world cup", "fifa club world cup - clubs":
             guard seasons.allSatisfy({ (Int($0.prefix(4)) ?? 3000) < 2025 }) else { return nil }
             return .init(path:"4/43/Spain_Madrid_Copa_Mundial_de_Clubes_de_la_FIFA.jpg",credit:"Medullaoblongata Projekt · CC BY-SA 4.0",license:"by-sa/4.0")
+        case "la liga", "laliga", "primera división", "primera division":
+            guard country?.lowercased() == "spain" else { return nil }
+            return .init(path:"8/81/Trofeo_de_la_Liga.jpg",credit:"Alexbp1992 · CC BY-SA 3.0",license:"by-sa/3.0")
+        case "copa del rey", "copa del rey de fútbol":
+            guard country?.lowercased() == "spain" else { return nil }
+            return .init(path:"e/e3/Copa_del_Rey_de_Futbol.JPG",credit:"Ignasi · CC BY-SA 4.0",license:"by-sa/4.0")
         case "premier league", "english premier league":
             guard country?.lowercased() == "england" else { return nil }
             return .init(path:"7/71/England_Premier_League_Champion'sTrophy.JPG",credit:"Mclarensenna · Public domain",license:nil)

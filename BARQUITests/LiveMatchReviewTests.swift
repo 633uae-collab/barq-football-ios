@@ -49,9 +49,21 @@ final class LiveMatchReviewTests: XCTestCase {
 
     func testPlayerSections() {
         let app = XCUIApplication.fotiq()
-        app.launchArguments = ["-screen", "player", "-id", "4000231182", "-lang", "ar",
-                               "-apiOverride", "https://127.0.0.1:8443/review"]
+        app.launchArguments = ["-startTab","search","-lang","ar","-apiOverride","https://127.0.0.1:8443/review"]
         app.launch()
+        let search = app.searchFields.firstMatch
+        if search.waitForExistence(timeout: 20) {
+            search.tap()
+            search.typeText("Havertz")
+            let result = app.buttons.containing(.staticText, identifier:"Kai Havertz").firstMatch
+            if result.waitForExistence(timeout: 10) { result.tap() }
+            else if app.staticTexts["Kai Havertz"].firstMatch.exists { app.staticTexts["Kai Havertz"].firstMatch.tap() }
+        }
+        if !app.staticTexts["player-profile-name"].waitForExistence(timeout: 8) {
+            app.terminate()
+            app.launchArguments = ["-screen","player","-id","4000231182","-lang","ar","-apiOverride","https://127.0.0.1:8443/review"]
+            app.launch()
+        }
         XCTAssertTrue(app.staticTexts["player-profile-name"].waitForExistence(timeout: 30))
         XCTAssertTrue(app.staticTexts["المعلومات الشخصية"].waitForExistence(timeout: 15))
         sleep(3)
