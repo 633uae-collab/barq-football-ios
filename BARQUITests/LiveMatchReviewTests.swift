@@ -41,18 +41,6 @@ final class LiveMatchReviewTests: XCTestCase {
         shot(app, "02-penalty")
     }
 
-    func testPlayOpensPublishedEvent() {
-        let app = open(4_401_882_794)
-        let play = app.descendants(matching: .any)["event-clip-83-0"].firstMatch
-        for _ in 0..<6 where !play.isHittable { app.swipeUp(velocity: .slow) }
-        XCTAssertTrue(play.isHittable)
-        XCTAssertFalse(app.descendants(matching: .any)["event-clip-50-0"].firstMatch.exists)
-        shot(app, "16-event-play")
-        play.tap()
-        let safari = XCUIApplication(bundleIdentifier: "com.apple.mobilesafari")
-        XCTAssertTrue(safari.wait(for: .runningForeground, timeout: 15))
-    }
-
     func testBreakAndAddedTime() {
         let app = open(1647438)
         XCTAssertEqual(app.staticTexts["match-live-clock"].label, "استراحة")

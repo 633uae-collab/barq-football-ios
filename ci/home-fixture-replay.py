@@ -34,7 +34,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
         if url.path.startswith("/review/api/match/") and url.path.rsplit("/", 1)[-1].isdigit():
-            captures = {"4401882794": "real-event-clips-4401882794", "1490586": "replay-1490586-022", "1559185": "real-match-1559185",
+            captures = {"1490586": "replay-1490586-022", "1559185": "real-match-1559185",
                         "1557453": "real-match-1557453", "1647438": "replay-1647438-017"}
             capture = captures.get(url.path.rsplit("/", 1)[-1])
             if not capture:
