@@ -36,7 +36,7 @@ final class AppStore {
     private let syncEnabled: Bool
     private let outbox: PreferencesOutbox
 
-    static let defaultSections = ["carousel", "stars", "upcoming"]
+    static let defaultSections = ["carousel", "upcoming"]
     /// Pre-v8 Home sections (kept for reference; their views still exist in HomeView).
     static let legacySections = ["carousel", "ticker", "ai", "favorites", "today"]
 
@@ -58,10 +58,10 @@ final class AppStore {
         favLeagues = load("favLeagues", [])
         savedMatches = load("savedMatches", [])
         // v8 Home layout (favorites hero / FOTIQ STARS / upcoming): migrate once from the old section list.
-        if d.bool(forKey: "homeLayoutV8") { homeSections = load("homeSections", Self.defaultSections) }
+        if d.bool(forKey: "homeLayoutV8") { homeSections = load("homeSections", Self.defaultSections).filter { $0 != "stars" } }
         else {
             let existing: [String] = load("homeSections", Self.defaultSections)
-            let migrated = existing == Self.legacySections ? Self.defaultSections : existing
+            let migrated = existing == Self.legacySections ? Self.defaultSections : existing.filter { $0 != "stars" }
             homeSections = migrated
             d.set(try? JSONEncoder().encode(migrated), forKey: "homeSections"); d.set(true, forKey: "homeLayoutV8")
         }

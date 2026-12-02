@@ -2,7 +2,7 @@ import XCTest
 @testable import BARQ
 
 final class PremiumExperienceTests: XCTestCase {
-    func testLaunchImagesIncludeVisibleFavoriteBeyondResponsePrefixAndPlayerBadge() {
+    func testLaunchImagesIncludeVisibleFavoriteBeyondResponsePrefix() {
         let now = Date(timeIntervalSince1970: 1000)
         func fixture(_ id: Int) -> Fixture {
             Fixture(id: id, date: "", ts: 2000 + id,
@@ -11,14 +11,10 @@ final class PremiumExperienceTests: XCTestCase {
                 away: TeamRef(id: id + 100, name: "Away", logo: "away-\(id)"), goals: Goals())
         }
         let fixtures = (1...30).map(fixture)
-        let star = StarPlayer(id: 1, name: "Player", photo: "photo", team: TeamRef(id: 999, name: "Team", logo: "badge"),
-                              fixture: 30, goals: 0, assists: 0)
-        let snapshot = LaunchHomeSnapshot(scope: "test", savedAt: now, today: fixtures, tomorrow: [], stars: [star], lineupsReady: [])
+        let snapshot = LaunchHomeSnapshot(scope: "test", savedAt: now, today: fixtures, tomorrow: [], lineupsReady: [])
         let addresses = snapshot.visibleImageAddresses(favorites: .init(teams: [30]), now: now)
         XCTAssertTrue(addresses.contains("home-30"))
         XCTAssertTrue(addresses.contains("away-30"))
-        XCTAssertTrue(addresses.contains("photo"))
-        XCTAssertTrue(addresses.contains("badge"))
         XCTAssertEqual(addresses.count, Set(addresses).count)
     }
     @MainActor func testCancelledLaunchWaiterDoesNotNeedGateToOpen() async {
@@ -59,7 +55,7 @@ final class PremiumExperienceTests: XCTestCase {
     }
     func testLaunchCacheRejectsExpiredFutureAndDifferentBackendResponses() {
         let now = Date(timeIntervalSince1970: 1000)
-        var snapshot = LaunchHomeSnapshot(scope: "production", savedAt: now, today: [], tomorrow: [], stars: nil, lineupsReady: [])
+        var snapshot = LaunchHomeSnapshot(scope: "production", savedAt: now, today: [], tomorrow: [], lineupsReady: [])
         XCTAssertTrue(snapshot.usable(scope: "production", now: now))
         XCTAssertFalse(snapshot.usable(scope: "offline-test", now: now))
         XCTAssertFalse(snapshot.usable(scope: "production", now: now.addingTimeInterval(121)))

@@ -16,8 +16,6 @@ struct HomeView: View {
     @State private var refreshGeneration = 0
     @State private var checkedCurrentDay = false
     @State private var schedule: [HomeFeed.ScheduleDay] = []
-    @State private var stars: [StarPlayer]?
-    @State private var footprintDetail: MatchDetail?
     @State private var lineupsReady: Set<Int> = []
     @State private var now = Date()
     @State private var visible = false
@@ -30,7 +28,6 @@ struct HomeView: View {
         let snapshot = LaunchHomePreparation.snapshot.flatMap { $0.usable(scope: LaunchHomePreparation.scope) ? $0 : nil }
         _today = State(initialValue: snapshot?.today ?? [])
         _tomorrow = State(initialValue: snapshot?.tomorrow ?? [])
-        _stars = State(initialValue: snapshot?.stars)
         _lineupsReady = State(initialValue: snapshot?.lineupsReady ?? [])
         _loaded = State(initialValue: snapshot != nil)
         _dayLoaded = State(initialValue: snapshot.map { HomeFeed.dayKey(from: $0.savedAt) })
@@ -102,7 +99,6 @@ struct HomeView: View {
         .onChange(of: leagueSchedules) { rebuildSchedule() }
         .onChange(of: favorites.leagues) { rebuildSchedule() }
         .onChange(of: HomeFeed.dayKey(from: now)) { rebuildSchedule() }
-        .task(id: footprintFixture?.id) { await loadFootprint() }
     }
 
     @ViewBuilder private var feedContent: some View {
@@ -153,8 +149,6 @@ struct HomeView: View {
 
     @ViewBuilder func section(_ key: String) -> some View {
         switch key {
-        case "stars":
-            MatchFootprintCard(fixture: footprintFixture, stats: stars ?? [], detail: footprintDetail)
         case "ticker":
             let live = today.filter { $0.isLive && favorites.followsClub(in: $0) }
             if !live.isEmpty { LiveTicker(matches: live) }
@@ -187,17 +181,6 @@ struct HomeView: View {
         store.matchFavorites
     }
     var heroMatches: [Fixture] { HomeFeed.hero(today + overnight + tomorrow, favorites: favorites, now: now) }
-
-    private var footprintFixture: Fixture? {
-        MatchFootprint.featured(today, favorites: favorites, stats: stars ?? [])
-    }
-
-    private func loadFootprint() async {
-        guard let fixture = footprintFixture else { footprintDetail = nil; return }
-        guard let detail: MatchDetail = try? await API.shared.get("/api/match/\(fixture.id)", maxAge: fixture.isLive ? 30 : 3600),
-              !Task.isCancelled, footprintFixture?.id == detail.match.id else { return }
-        footprintDetail = detail
-    }
 
     private struct ScheduleRequest: Equatable {
         let leagues: Set<Int>
@@ -269,11 +252,11 @@ struct HomeView: View {
         let day = HomeFeed.dayKey(from: now)
         defer { if !Task.isCancelled { checkedCurrentDay = true } }
         if let dayLoaded, dayLoaded != day {
-            overnight = today.filter(\.isLive); today = []; tomorrow = []; loaded = false; lineupsReady = []; stars = nil; footprintDetail = nil
+            overnight = today.filter(\.isLive); today = []; tomorrow = []; loaded = false; lineupsReady = []
         }
         if !loaded, let saved = await LaunchHomeCache.shared.savedFixtures(scope: LaunchHomePreparation.scope), HomeFeed.dayKey(from: saved.savedAt) == day {
             today = saved.today; tomorrow = saved.tomorrow
-            stars = saved.stars; lineupsReady = saved.lineupsReady
+            lineupsReady = saved.lineupsReady
             loaded = true; dayLoaded = day
         }
         do {
@@ -304,8 +287,6 @@ struct HomeView: View {
             tomorrow = following.fixtures
             if following.stale == true { error = L.s("بيانات المباريات مؤقتاً غير محدّثة") }
             saveLaunchSnapshot()
-            if let s: StarsResponse = try? await API.shared.get("/api/stars", maxAge: 600) { stars = s.players }
-            if footprintDetail?.match.id == footprintFixture?.id, footprintFixture?.isLive == true { await loadFootprint() }
             // Official lineups for pre-match hero cards only (few requests, cached server-side).
             var ready = lineupsReady
             for f in heroMatches where !f.isLive && !ready.contains(f.id) {
@@ -325,7 +306,7 @@ struct HomeView: View {
 
     private func saveLaunchSnapshot() {
         let snapshot = LaunchHomeSnapshot(scope: LaunchHomePreparation.scope, savedAt: Date(),
-            today: today, tomorrow: tomorrow, stars: stars, lineupsReady: lineupsReady)
+            today: today, tomorrow: tomorrow, lineupsReady: lineupsReady)
         Task { await LaunchHomeCache.shared.save(snapshot) }
     }
 }
@@ -491,7 +472,7 @@ struct ReorderSectionsSheet: View {
     static let names: [String: (LocalizedStringKey, String)] = [
         "carousel": ("المباريات المفضلة", "sparkles.rectangle.stack"), "ticker": ("مباشر الآن", "dot.radiowaves.left.and.right"),
         "ai": ("آخر تحليل AI", "brain.head.profile"), "favorites": ("فرقك اليوم", "star"), "today": ("مباريات اليوم", "soccerball"),
-        "stars": ("بصمة اللقاء", "waveform.path.ecg"), "upcoming": ("مباريات دورياتي وبطولاتي", "calendar"),
+        "upcoming": ("مباريات دورياتي وبطولاتي", "calendar"),
     ]
     var body: some View {
         @Bindable var s = store

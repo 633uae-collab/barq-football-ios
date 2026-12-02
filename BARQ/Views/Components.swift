@@ -88,6 +88,7 @@ final class ImageStore {
 
 struct RemoteImage: View {
     let url: String?
+    var alternateURL: String? = nil
     var fallback: String = "shield"
     var size: CGFloat = 32
     var circle = false
@@ -105,7 +106,7 @@ struct RemoteImage: View {
         .onFootballReconnect {
             if let url, prepared[url] == nil, loaded?.address != url { imageAttempt += 1 }
         }
-        .task(id: "\(url ?? "")|\(imageAttempt)") {
+        .task(id: "\(url ?? "")|\(alternateURL ?? "")|\(imageAttempt)") {
             guard !Task.isCancelled else { return }
             guard let s = url, let u = URL(string: s) else { loaded = nil; return }
             // Prepared launch pixels participate in the first body evaluation;
@@ -123,7 +124,10 @@ struct RemoteImage: View {
             // must not compete with motion for network callbacks or decoding.
             if waitForLaunch { await LaunchGate.wait() }
             guard !Task.isCancelled else { return }
-            let r = await ImageStore.shared.image(u)
+            var r = await ImageStore.shared.image(u)
+            if r == nil, !Task.isCancelled, let alternateURL, alternateURL != s, let alternate = URL(string: alternateURL) {
+                r = await ImageStore.shared.image(alternate)
+            }
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { loaded = r.map { (s, $0) } }
         }

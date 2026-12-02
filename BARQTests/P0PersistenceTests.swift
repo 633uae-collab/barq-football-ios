@@ -12,7 +12,7 @@ final class P0PersistenceTests: XCTestCase {
         let store = AppStore(defaults: defaults, syncEnabled: false)
         store.favTeams = [.init(id: 40, name: "Liverpool", logo: nil)]
         store.favLeagues = [2, 39]; store.savedMatches = [123, 456]; store.mutedTeams = [40]
-        store.homeSections = ["upcoming", "stars", "carousel"]
+        store.homeSections = ["upcoming", "today", "carousel"]
         store.theme = .light; store.accentKey = "blue"; store.tz = "UTC"; store.alertDensity = 2
         let relaunched = AppStore(defaults: defaults, syncEnabled: false)
         XCTAssertEqual(relaunched.deviceId, store.deviceId)
@@ -27,7 +27,7 @@ final class P0PersistenceTests: XCTestCase {
         defaults.set(try JSONEncoder().encode(order), forKey: "homeSections")
         defaults.set(try JSONEncoder().encode([40, 50]), forKey: "savedMatches")
         let store = AppStore(defaults: defaults, syncEnabled: false)
-        XCTAssertEqual(store.homeSections, order); XCTAssertEqual(store.savedMatches, [40, 50])
+        XCTAssertEqual(store.homeSections, order.filter { $0 != "stars" }); XCTAssertEqual(store.savedMatches, [40, 50])
     }
     func testRestoredFavoriteClubsAreUniqueByIDAndCanBeRemoved() throws {
         let original = TeamRef(id: 40, name: "Liverpool", logo: "original")

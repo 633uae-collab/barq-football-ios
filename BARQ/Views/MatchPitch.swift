@@ -12,7 +12,8 @@ struct Pitch: View {
         let row: Int
         let column: Int
         init?(_ player: LineupPlayer.P) {
-            let parts = (player.grid ?? "").split(separator: ":")
+            let goalkeeper = ["G", "GK"].contains(player.pos ?? "")
+            let parts = (player.grid ?? (goalkeeper ? "1:1" : "")).split(separator: ":")
             guard parts.count == 2, let row = Int(parts[0]), let column = Int(parts[1]),
                   (1...11).contains(row), (1...11).contains(column) else { return nil }
             self.player = player
@@ -67,7 +68,7 @@ struct Pitch: View {
 
     private func portrait(_ p: LineupPlayer.P, size: CGFloat) -> some View {
         return VStack(spacing: 3) {
-            RemoteImage(url: p.portraitURL, fallback: "person.fill", size: size, circle: true)
+            RemoteImage(url: p.portraitURL, alternateURL: p.alternatePortrait, fallback: "person.fill", size: size, circle: true)
                 .background(.white.opacity(0.15), in: Circle())
                 .overlay { Circle().strokeBorder(.white.opacity(0.66), lineWidth: 1) }
                 .overlay(alignment: .topLeading) {

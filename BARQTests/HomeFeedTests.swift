@@ -250,5 +250,5 @@ final class HomeFeedTests: XCTestCase {
         XCTAssertEqual(HomeFeed.upcoming(list, leagues: [2, 140], now: now, limit: 1).map(\.id), [2])
         XCTAssertEqual(HomeFeed.upcoming(list, leagues: [2, 140], now: now).map(\.id), [2, 3])
     }
-    func testDefaultSectionsOrder() { XCTAssertEqual(AppStore.defaultSections, ["carousel", "stars", "upcoming"]) }
+    func testDefaultSectionsOrder() { XCTAssertEqual(AppStore.defaultSections, ["carousel", "upcoming"]) }
 }

@@ -10,7 +10,7 @@ struct MatchCenterView: View {
     let fixtureId: Int
     @Environment(AppStore.self) private var store
     @State private var d: MatchDetail?
-    @State private var footprintStats: [StarPlayer] = []
+    @State private var minuteStart = Date()
     @State private var error: String?
     @State private var tab: MCTab = .timeline
     @State private var msg: String?
@@ -31,7 +31,7 @@ struct MatchCenterView: View {
                 let beforeKickoff = HomeFeed.notStarted.contains(d.match.status.short) || d.match.status.short == "PST"
                 VStack(spacing: 16) {
                     VStack(spacing: 4) {
-                        Scoreboard(f: d.match)
+                        Scoreboard(f: d.match, minuteStart: minuteStart, stale: d.stale == true || error != nil)
                         if HomeFeed.notStarted.contains(d.match.status.short) && d.match.kickoff > Date() {
                             BehindMatchView(detail: d)
                                 .id(d.match.id)
@@ -41,7 +41,7 @@ struct MatchCenterView: View {
                         ScrollView(.horizontal) {
                             HStack(spacing: 8) {
                                 ForEach(MCTab.allCases, id: \.self) { t in
-                                    let details = t == .timeline && beforeKickoff
+                                    let details = t == .timeline
                                     let label = Label(details ? "التفاصيل" : t.title, systemImage: details ? "info.circle" : t.symbol)
                                         .font(.subheadline)
                                     Group {
@@ -60,16 +60,13 @@ struct MatchCenterView: View {
                     switch tab {
                     case .timeline:
                         if !beforeKickoff {
-                            TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)
-                        }
-                        if d.match.isLive || d.match.isDone {
-                            MatchFootprintCard(fixture: d.match, stats: footprintStats, detail: d)
-                                .task(id: d.match.id) {
-                                    let day = String(d.match.date.prefix(10))
-                                    guard day.count == 10, let response: StarsResponse = try? await API.shared.get("/api/stars?date=\(day)", maxAge: 90),
-                                          !Task.isCancelled else { return }
-                                    footprintStats = response.players.filter { $0.fixture == d.match.id }
+                            GlassCard {
+                                VStack(alignment: .leading, spacing: 10) {
+                                    Text("مجريات").font(.headline)
+                                    Divider()
+                                    TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)
                                 }
+                            }
                         }
                         MatchOverview(fixture: d.match, lineups: d.lineups).id(d.match.id)
                     case .lineups: LineupSection(lineups: d.lineups, fixture: d.match)
@@ -118,7 +115,7 @@ struct MatchCenterView: View {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(refreshSeconds))
                 guard !Task.isCancelled else { return }
-                if error == nil, let f = d?.match, f.isLive || replay || (f.status.short == "NS" && (-7200...7200).contains(Date().timeIntervalSince(f.kickoff))) {
+                if let f = d?.match, f.isLive || replay || (f.status.short == "NS" && (-7200...7200).contains(Date().timeIntervalSince(f.kickoff))) {
                     await load()
                     if let detail = d, !replay { await LiveActivities.update(detail) }
                 }
@@ -133,6 +130,17 @@ struct MatchCenterView: View {
             guard !Task.isCancelled else { return }
             if replay { replayStep += 1 }
             var merged = new
+            merged.resolveLineupPhotos()
+            if d?.match.id != new.match.id || d?.match.status != new.match.status {
+                let sample = new.fetchedAt.map { Date(timeIntervalSince1970: $0 > 1e11 ? $0 / 1000 : $0) } ?? Date()
+                minuteStart = min(Date(), sample)
+                if let start = new.match.periodStart, let minute = new.match.status.elapsed {
+                    let offset = new.match.status.short == "2H" ? 45 : 0
+                    let played = (minute + (new.match.status.extra ?? 0) - offset) * 60
+                    let anchor = Date(timeIntervalSince1970: Double(start + played))
+                    if (0..<60).contains(sample.timeIntervalSince(anchor)) { minuteStart = anchor }
+                }
+            }
             if let old = d, old.match.id == new.match.id {
                 merged.events = stabilizer.merge(previous: old.events, incoming: new.events)
             } else {
@@ -161,6 +169,8 @@ struct MatchCenterView: View {
 
 struct Scoreboard: View {
     let f: Fixture
+    let minuteStart: Date
+    let stale: Bool
     var body: some View {
         VStack(spacing: 14) {
             NavigationLink(value: Route.league(f.league.id)) {
@@ -176,10 +186,11 @@ struct Scoreboard: View {
                 team(f.home)
                 VStack(spacing: 5) {
                     if f.isLive || f.isDone {
+                        if f.isLive { matchClock }
                         FixtureScore(f: f)
                             .font(.system(size: 44, weight: .heavy, design: .rounded)).monospacedDigit()
                             .lineLimit(1).contentTransition(.numericText())
-                        StatusBadge(f: f)
+                        if f.isDone { StatusBadge(f: f) }
                     } else if f.status.short == "NS" {
                         MatchKickoff(f: f)
                     } else if f.status.short == "TBD" {
@@ -193,11 +204,39 @@ struct Scoreboard: View {
                 .layoutPriority(f.isUpcoming ? 1 : 0)
                 team(f.away)
             }
-            MatchVoteCard(fixture: f).id(f.id)
+            if f.status.short == "NS" {
+                TimelineView(.explicit([Date.distantPast, f.kickoff])) { _ in
+                    if Date() < f.kickoff { MatchVoteCard(fixture: f).id(f.id) }
+                }
+            }
         }
         .padding(18)
         .glassEffect(.regular, in: .rect(cornerRadius: 30))
     }
+    @ViewBuilder private var matchClock: some View {
+        let status = f.status
+        Group {
+            switch status.short {
+            case "HT", "BT": Text("استراحة")
+            case "INT", "SUSP": Text("اللعب متوقف")
+            case "P": Text("ركلات الترجيح")
+            default:
+                if let minute = status.elapsed {
+                    TimelineView(.periodic(from: minuteStart, by: 1)) { tick in
+                        // The feed resolves minutes. Interpolate only inside the confirmed minute.
+                        let extra = status.extra.flatMap { $0 > 0 ? "+\($0)" : nil } ?? ""
+                        let prefix = String(minute) + extra
+                        let seconds = min(59, max(0, Int(tick.date.timeIntervalSince(minuteStart))))
+                        Text(verbatim: stale ? prefix + "′" : String(format: "%@:%02d", prefix, seconds))
+                    }
+                } else { Text("مباشر") }
+            }
+        }
+        .font(.system(.subheadline, design: .rounded, weight: .semibold))
+        .monospacedDigit().foregroundStyle(.secondary)
+        .accessibilityIdentifier("match-live-clock")
+    }
+
     func team(_ t: TeamRef) -> some View {
         NavigationLink(value: Route.team(t.id)) {
             VStack(spacing: 8) { RemoteImage(url: t.logo, size: 58); Text(t.name).accessibilityIdentifier("score-team-\(f.id)-\(t.id)").font(.subheadline.bold()).multilineTextAlignment(.center) }.frame(maxWidth: .infinity)
@@ -358,7 +397,7 @@ struct TimelineSection: View {
         }
     }
 
-    func minuteText(_ e: MatchEvent) -> String { "\(e.time.elapsed ?? 0)'" + (e.time.extra.map { "+\($0)" } ?? "") }
+    func minuteText(_ e: MatchEvent) -> String { e.time.elapsed.map { String($0) + (e.time.extra.map { "+\($0)" } ?? "") + "′" } ?? "–" }
 
     @ViewBuilder func eventRow(_ e: MatchEvent) -> some View {
         let isHome = e.team.id == d.match.home.id
@@ -375,7 +414,9 @@ struct TimelineSection: View {
     @ViewBuilder func card(_ e: MatchEvent) -> some View {
         let isSub = e.type.lowercased() == "subst"
         HStack(alignment: .top, spacing: 6) {
-            if !isSub { Image(systemName: symbol(e)).foregroundStyle(color(e)).font(.subheadline) }
+            if e.type.lowercased() == "goal" {
+                goalIcon(e)
+            } else if !isSub { Image(systemName: symbol(e)).foregroundStyle(color(e)).font(.subheadline) }
             VStack(alignment: .leading, spacing: 2) {
                 if isSub {
                     // API-Football subst: `player` comes on, `assist` goes off (same mapping the app used before).
@@ -384,7 +425,7 @@ struct TimelineSection: View {
                 } else {
                     Text(verbatim: e.player?.name ?? e.team.name).font(.caption.weight(.semibold))
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    if let a = e.assist?.name { Text("صناعة: \(a)").font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
+                    if e.type.lowercased() == "goal", !(e.detail ?? "").lowercased().contains("penalty"), !(e.detail ?? "").lowercased().contains("own"), let a = e.assist?.name, !a.isEmpty { Text("صناعة: \(a)").font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
                     else if e.type.lowercased() == "var", let det = e.detail { Text(verbatim: det).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
                 }
             }
@@ -416,9 +457,28 @@ struct TimelineSection: View {
             .glassEffect(.regular.tint(Color("BrandGreen").opacity(0.25)), in: .capsule)
             .frame(maxWidth: .infinity).padding(.vertical, 3)
     }
+    private func goalIcon(_ e: MatchEvent) -> some View {
+        let detail = (e.detail ?? "").lowercased()
+        let penalty = detail.contains("penalty")
+        let missed = penalty && ["miss", "saved", "off target", "woodwork"].contains(where: { detail.contains($0) })
+        return Image(systemName: "soccerball").symbolRenderingMode(.monochrome)
+            .font(.system(size: 19, weight: .medium))
+            .foregroundStyle(missed ? Color.red : .white)
+            .background(.black.opacity(0.72), in: Circle())
+            .frame(width: 25, height: 24, alignment: .bottomLeading)
+            .overlay(alignment: .topTrailing) {
+                if penalty {
+                    Text(verbatim: "P").font(.system(size: 9, weight: .heavy))
+                        .foregroundStyle(.white).frame(width: 11, height: 11)
+                        .background(.black, in: Circle())
+                }
+            }
+            .environment(\.layoutDirection, .leftToRight)
+            .accessibilityLabel(Text(missed ? "ركلة جزاء ضائعة" : penalty ? "ركلة جزاء مسجلة" : "هدف"))
+    }
+
     func symbol(_ e: MatchEvent) -> String {
         switch e.type.lowercased() {
-        case "goal": return e.detail == "Missed Penalty" ? "xmark.circle" : "soccerball.inverse"
         case "card": return "rectangle.portrait.fill"
         case "subst": return "arrow.up.arrow.down"
         case "var": return "video.badge.checkmark"
@@ -427,7 +487,6 @@ struct TimelineSection: View {
     }
     func color(_ e: MatchEvent) -> Color {
         if e.type.lowercased() == "card" { return (e.detail ?? "").contains("Red") ? .red : .yellow }
-        if e.type.lowercased() == "goal" { return .green }
         return .secondary
     }
 }
@@ -456,8 +515,8 @@ struct LineupSection: View {
                 if let coach = l.coach, let name = coach.name, !name.isEmpty {
                     GlassCard {
                         HStack(spacing: 12) {
-                            let fallback = coach.id.flatMap { (1..<4_000_000_000).contains($0) ? "https://media.api-sports.io/football/coachs/\($0).png" : nil }
-                            RemoteImage(url: coach.photo ?? fallback, fallback: "person.crop.square", size: 48, circle: true)
+                            let fallback = portraitAddress(id: coach.id, kind: "coachs")
+                            RemoteImage(url: validPortrait(coach.photo) ?? fallback, alternateURL: fallback, fallback: "person.crop.square", size: 48, circle: true)
                                 .background(.primary.opacity(0.07), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("المدرب").font(.caption).foregroundStyle(.secondary)
@@ -474,7 +533,7 @@ struct LineupSection: View {
                                 ForEach(Array(subs.enumerated()), id: \.offset) { _, entry in
                                     let p = entry.player
                                     VStack(spacing: 4) {
-                                        RemoteImage(url: p.portraitURL, fallback: "person.fill", size: 44, circle: true)
+                                        RemoteImage(url: p.portraitURL, alternateURL: p.alternatePortrait, fallback: "person.fill", size: 44, circle: true)
                                             .background(.primary.opacity(0.06), in: Circle())
                                             .overlay(alignment: .bottomTrailing) {
                                                 if let n = p.number {

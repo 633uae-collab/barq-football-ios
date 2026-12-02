@@ -79,6 +79,15 @@ struct Fixture: Codable, Hashable, Identifiable {
     var away: TeamRef
     var goals: Goals
     var imp: Double?
+    struct Periods: Codable, Hashable { var first: Int?; var second: Int? }
+    var periods: Periods?
+    var periodStart: Int? {
+        switch status.short {
+        case "1H": periods?.first
+        case "2H": periods?.second
+        default: nil
+        }
+    }
 
     static let liveCodes: Set<String> = ["1H", "HT", "2H", "ET", "BT", "P", "LIVE", "INT", "SUSP"]
     static let doneCodes: Set<String> = ["FT", "AET", "PEN", "AWD", "WO"]
@@ -159,11 +168,27 @@ struct LineupPlayer: Codable, Hashable {
     struct P: Codable, Hashable { var id: Int?; var name: String; var number: Int?; var pos: String?; var grid: String?; var photo: String?; var matchStats: PlayerMetrics? }
     var player: P
 }
-extension LineupPlayer.P {
-    var portraitURL: String? {
-        photo ?? id.flatMap { (1..<4_000_000_000).contains($0) ? "https://media.api-sports.io/football/players/\($0).png" : nil }
-    }
+func validPortrait(_ raw: String?) -> String? {
+    guard let raw, let url = URL(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+          url.scheme == "https", url.host != nil else { return nil }
+    return url.absoluteString
 }
+
+func portraitAddress(id: Int?, kind: String) -> String? {
+    guard let id, (1..<4_000_000_000).contains(id) else { return nil }
+    return "https://media.api-sports.io/football/\(kind)/\(id).png"
+}
+
+extension LineupPlayer.P {
+    var alternatePortrait: String? {
+        if let id, id > 4_000_000_000 {
+            return "https://a.espncdn.com/i/headshots/soccer/players/full/\(id - 4_000_000_000).png"
+        }
+        return portraitAddress(id: id, kind: "players")
+    }
+    var portraitURL: String? { validPortrait(photo) ?? alternatePortrait }
+}
+
 struct Lineup: Codable, Hashable {
     var status: String?
     var team: TeamRef
@@ -184,6 +209,26 @@ struct MatchDetail: Codable {
     var statistics: [TeamStats]
     var standouts: [StarPlayer]?
     var players: [RatedTeam]?
+
+    mutating func resolveLineupPhotos() {
+        for index in lineups.indices {
+            let side = lineups[index].team.id
+            let entries = players?.first(where: { $0.team?.id == side })?.players ?? []
+            let photos = Dictionary(entries.compactMap { player -> (Int, String)? in
+                guard let id = player.id, let url = validPortrait(player.photo) else { return nil }
+                return (id, url)
+            }, uniquingKeysWith: { first, _ in first })
+            func resolved(_ entry: LineupPlayer) -> LineupPlayer {
+                var copy = entry
+                if validPortrait(copy.player.photo) == nil, let id = copy.player.id {
+                    copy.player.photo = photos[id]
+                }
+                return copy
+            }
+            lineups[index].startXI = lineups[index].startXI.map(resolved)
+            lineups[index].substitutes = lineups[index].substitutes?.map(resolved)
+        }
+    }
 
     struct RatedTeam: Codable {
         var team: NamedRef?

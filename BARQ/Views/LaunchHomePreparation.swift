@@ -26,17 +26,15 @@ struct LaunchHomeSnapshot: Codable {
     var savedAt: Date
     var today: [Fixture]
     var tomorrow: [Fixture]
-    var stars: [StarPlayer]?
     var lineupsReady: Set<Int>
     func visibleImageAddresses(favorites: HomeFeed.Favorites, now: Date) -> [String] {
         let all = today + tomorrow
         // Response order is not Home's display order. Prepare the actual hero,
-        // first upcoming rows and first important fixtures, including star badges.
+        // first upcoming rows and first important fixtures.
         let fixtures = HomeFeed.dedupe(Array(HomeFeed.hero(all, favorites: favorites, now: now).prefix(6))
             + HomeFeed.upcoming(all, leagues: favorites.leagues, now: now, limit: 6)
             + Array(MatchSort.byImportance(today).prefix(6)))
-        var addresses = fixtures.flatMap { [$0.home.logo, $0.away.logo, $0.league.logo] }
-        addresses += (stars ?? []).prefix(3).flatMap { [$0.photo, $0.team.logo] }
+        let addresses = fixtures.flatMap { [$0.home.logo, $0.away.logo, $0.league.logo] }
         var seen = Set<String>()
         return addresses.compactMap { $0 }.filter { seen.insert($0).inserted }
     }

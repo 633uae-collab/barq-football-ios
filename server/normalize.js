@@ -5,7 +5,7 @@ function fixture(f) {
     || !f.fixture.date || !Number.isInteger(f.fixture.timestamp) || !f.fixture.status?.short)
     throw new ServiceError('UPSTREAM_INVALID_FIXTURE');
   return { id: f.fixture.id, date: f.fixture.date, ts: f.fixture.timestamp,
-    status: f.fixture.status, venue: f.fixture.venue?.name ?? null, referee: f.fixture.referee,
+    status: f.fixture.status, periods: f.fixture.periods, venue: f.fixture.venue?.name ?? null, referee: f.fixture.referee,
     league: f.league, home: f.teams.home, away: f.teams.away, goals: f.goals || { home: null, away: null } };
 }
 function league(row) {

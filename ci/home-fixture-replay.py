@@ -33,13 +33,23 @@ for index, row in enumerate(json.loads((root / "real-team-40.json").read_text())
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         url = urlsplit(self.path)
-        if url.path == "/quota/api/fixtures":
+        if url.path.startswith("/review/api/match/") and url.path.rsplit("/", 1)[-1].isdigit():
+            captures = {"1490586": "replay-1490586-022", "1559185": "real-match-1559185",
+                        "1557453": "real-match-1557453", "1647438": "replay-1647438-017"}
+            capture = captures.get(url.path.rsplit("/", 1)[-1])
+            if not capture:
+                self.send_error(404)
+                return
+            body = json.loads((root / (capture + ".json")).read_text())
+            # Historical provider response, played back with the current receipt time.
+            body["fetchedAt"] = datetime.now(timezone.utc).timestamp() * 1000
+        elif url.path == "/quota/api/fixtures":
             self.send_response(429)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
             self.wfile.write(b'{"error":"LOCAL_REQUEST_BUDGET"}')
             return
-        if url.path == "/story/api/match/1557453":
+        elif url.path == "/story/api/match/1557453":
             # Keep the captured teams and lineups. Move only the fixture clock/state
             # to the next UAE 00:15 so the midnight label and final-day timer are exercised.
             now = datetime.now(gulf)
@@ -49,7 +59,7 @@ class Handler(BaseHTTPRequestHandler):
             body = dict(by_id[1557453])
             body.update(events=[], statistics=[], match=dict(body["match"], ts=int(kickoff.timestamp()),
                 date=kickoff.isoformat(), status={"short": "NS"}, goals={"home": None, "away": None}))
-        elif url.path.startswith("/story/api/player/") and not url.path.endswith("/recent"):
+        elif url.path.startswith(("/story/api/player/", "/review/api/player/")) and not url.path.endswith("/recent"):
             profiles = json.loads((root / "match-linked-players.json").read_text())
             body = profiles.get(url.path.rsplit("/", 1)[-1])
             if not body:
@@ -65,6 +75,8 @@ class Handler(BaseHTTPRequestHandler):
                     or query.get("season") != [str(body["season"])]):
                 self.send_error(404)
                 return
+        elif url.path.startswith("/review/api/player/") and url.path.endswith("/recent"):
+            body = {"matches": []}
         elif url.path.endswith("/votes"):
             body = {"counts": {"home": 0, "draw": 0, "away": 0}, "sessionOnly": False}
         elif url.path.startswith("/story/api/h2h/"):

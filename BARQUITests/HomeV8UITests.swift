@@ -85,21 +85,6 @@ final class HomeV8UITests: XCTestCase {
         }
     }
 
-    func testMatchFootprintOpensDetailsOrShowsItsEmptyState() {
-        let app = launch()
-        let card = el(app, "match-footprint")
-        for _ in 0..<4 where !card.isHittable { app.swipeUp() }
-        XCTAssertTrue(card.waitForExistence(timeout: 30))
-        let more = app.buttons["footprint-more"]
-        if more.exists {
-            XCTAssertLessThanOrEqual(ids(app, prefix: "footprint-player-").count, 3)
-            more.tap()
-            XCTAssertTrue(app.navigationBars["بصمة اللقاء"].waitForExistence(timeout: 5))
-        } else {
-            XCTAssertTrue(el(app, "footprint-empty").exists)
-        }
-    }
-
     /// Test 10: upcoming cards sorted by kickoff, no duplicates; star toggles favorite.
     func testUpcomingSortedNoDuplicatesAndStar() {
         let app = launch(leagues: [39, 140, 135, 78, 61, 307, 301, 2])

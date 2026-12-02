@@ -1,0 +1,83 @@
+name: FOTIQ live match screenshot review
+on:
+  push:
+    branches: [review/live-dec3]
+    paths-ignore:
+      - '.github/workflows/fotiq-internal-preview.yml'
+      - 'ci/internal-preview.mjs'
+permissions:
+  contents: read
+jobs:
+  simulator:
+    if: github.event.repository.private == false
+    runs-on: macos-26
+    timeout-minutes: 80
+    steps:
+      - uses: actions/checkout@v4
+      - name: Prepare the iPhone 17 Pro simulator and Xcode 26.6
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          sudo xcode-select -s /Applications/Xcode_26.6.app
+          mkdir -p qa
+          git rev-parse HEAD > qa/head.txt
+          xcodebuild -version > qa/xcode.txt
+          xcrun simctl list devices available -j > qa/devices.json
+          UDID=$(python3 -c 'import json; print(next(x["udid"] for k,v in json.load(open("qa/devices.json"))["devices"].items() if k.endswith("iOS-26-5") for x in v if x["name"] == "iPhone 17 Pro"))')
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID"
+          if command -v xcodegen >/dev/null && xcodegen --version | grep -Eq '(^| )2\.48\.0$'; then
+            xcodegen generate
+          else
+            package="$RUNNER_TEMP/xcodegen.zip"
+            curl --fail --show-error --location --retry 2 --retry-all-errors --max-time 90 \
+              "https://github.com/yonaskolb/XcodeGen/releases/download/2.48.0/xcodegen.zip?run=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" -o "$package"
+            echo "620c9f0dc10849f94728ab5df52d225ebab8187439dd6fee1925e59e80dff892  $package" | shasum -a 256 -c -
+            ditto -x -k "$package" "$RUNNER_TEMP/tools"
+            "$(find "$RUNNER_TEMP/tools" -type f -path '*/bin/xcodegen' -print -quit)" generate
+          fi
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl launch "$UDID" com.apple.Preferences
+          xcrun simctl terminate "$UDID" com.apple.Preferences
+          # Resolve the exact booted phone. Generic -showdestinations can return
+          # only placeholders while CoreSimulator registers a fresh runner.
+          TEST_RUNNER_FOTIQ_VERIFY_SERVICE=1 xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests \
+            -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 \
+            -showBuildSettings > qa/destinations.log 2>&1 || { tail -40 qa/destinations.log; exit 1; }
+      - name: Capture the live match, lineups and player navigation
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/home-replay"
+          mkdir -p "$dir"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -keyout "$dir/key.pem" -out "$dir/local.pem" -subj '/CN=localhost' -addext 'subjectAltName=IP:127.0.0.1,DNS:localhost' -addext 'extendedKeyUsage=serverAuth' -addext 'basicConstraints=critical,CA:TRUE' >/dev/null 2>&1
+          xcrun simctl keychain "$UDID" add-root-cert "$dir/local.pem"
+          python3 ci/home-fixture-replay.py "$dir/local.pem" "$dir/key.pem" >qa/replay.log 2>&1 &
+          trap 'kill $! || true' EXIT
+          TEST_RUNNER_FOTIQ_VERIFY_SERVICE=1 xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath qa/Home.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test -only-testing:BARQUITests/LiveMatchReviewTests >qa/ui.log 2>&1 || { grep ' : XCTAssert' qa/ui.log || true; tail -60 qa/ui.log; exit 1; }
+      - name: Export original simulator screenshots
+        if: always()
+        run: |
+          mkdir -p qa/screens
+          if test -d qa/Home.xcresult; then
+            xcrun xcresulttool export attachments --path qa/Home.xcresult --output-path qa/attachments
+            python3 - <<'PYSHOT'
+          import json, pathlib, shutil
+          folder = pathlib.Path("qa/attachments")
+          for test in json.loads((folder/"manifest.json").read_text()):
+              for item in test.get("attachments", []):
+                  name = item.get("suggestedHumanReadableName", "")
+                  if name.startswith("Review-"):
+                      target = name.split("_", 1)[0].removesuffix(".png") + ".png"
+                      shutil.copyfile(folder / item["exportedFileName"], pathlib.Path("qa/screens") / target)
+          PYSHOT
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: iphone-match-review
+          retention-days: 5
+          path: |
+            qa/screens
+            qa/ui.log
+            qa/head.txt

@@ -85,10 +85,10 @@ final class HomeLayoutUITests: XCTestCase {
         app.launchArguments = ["-screen", "match", "-id", "1490586", "-lang", "ar",
                                "-apiOverride", "https://127.0.0.1:8443"]
         app.launch()
-        let events = app.buttons["match-tab-timeline"]
+        let events = app.buttons["match-tab-details"]
         XCTAssertTrue(events.waitForExistence(timeout: 35))
         XCTAssertTrue(events.isSelected)
-        XCTAssertTrue(events.label.contains("الأحداث"))
+        XCTAssertTrue(events.label.contains("التفاصيل"))
     }
 
     func testKeyPlayersShowSeasonStatsForBothClubsInAllThreeRoles() {
