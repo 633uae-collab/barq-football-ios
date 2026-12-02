@@ -108,14 +108,53 @@ function start(app, { cached, q, db, save, todayStr, TZ, health }) {
     }
   }
 
-  let lastInsight = q('SELECT MAX(id) m FROM insights')[0]?.m || 0;
+  const hasInsights = q("SELECT 1 FROM sqlite_master WHERE type='table' AND name='insights'").length > 0;
+  let lastInsight = hasInsights ? (q('SELECT MAX(id) m FROM insights')[0]?.m || 0) : 0;
+  db.run('CREATE TABLE IF NOT EXISTS player_news_seen(player INTEGER PRIMARY KEY, checked INTEGER NOT NULL, seen TEXT NOT NULL)');
+  let nextNewsPoll = 0;
+  async function playerNews(subs) {
+    if (Date.now()<nextNewsPoll) return;
+    const devices=new Set(subs.toks.filter(t=>t.kind==='apns').map(t=>t.device));
+    const ids=new Set();
+    for(const device of devices) for(const x of subs.prefs.get(device)?.followedPlayers || []) ids.add(x.id);
+    if(!ids.size) return;
+    nextNewsPoll=Date.now()+60000;
+    const previous=new Map(q('SELECT player,checked,seen FROM player_news_seen').map(r=>[r.player,r]));
+    const id=[...ids].sort((a,b)=>(previous.get(a)?.checked ?? 0)-(previous.get(b)?.checked ?? 0))[0], old=previous.get(id);
+    if(old && Date.now()-old.checked<6*3600e3) return;
+    const {publication}=require('./player-external');
+    const items=(publication(id)?.news || []).filter(n=>n.category!=='rumour');
+    if(id<4e9) {
+      const raw=await cached('/transfers?player='+id,6*3600e3);
+      if(raw.stale) return;
+      for(const row of raw.data.filter(r=>r.player?.id===id)) for(const t of row.transfers || []) {
+        if(t.date && t.teams?.in?.name) items.push({category:'transfer',date:t.date,title:row.player.name+' · '+t.teams.in.name});
+      }
+    }
+    const key=n=>[n.date,n.category,n.title].join('|');
+    const known=new Set(old ? JSON.parse(old.seen) : []);
+    const now=Date.now();
+    for(const n of items) {
+      const age=now-Date.parse(n.date);
+      if(!old || known.has(key(n)) || !Number.isFinite(age) || age<0 || age>72*3600e3) continue;
+      for(const t of subs.toks.filter(t=>t.kind==='apns' && subs.prefs.get(t.device)?.followedPlayers?.some(x=>x.id===id))) {
+        const k='player:'+id+':'+key(n);
+        if(q('SELECT 1 FROM notif_sent WHERE device=? AND k=?',[t.device,k]).length) continue;
+        if(await send(t.token,'apns',{aps:{alert:{title:'خبر لاعب تتابعه',body:n.title},sound:'default','thread-id':'player-'+id},player:id,type:n.category},t.device))
+          db.run('INSERT OR IGNORE INTO notif_sent(device,k,at) VALUES(?,?,?)',[t.device,k,now]);
+      }
+    }
+    db.run('INSERT OR REPLACE INTO player_news_seen(player,checked,seen) VALUES(?,?,?)',[id,now,JSON.stringify(items.map(key).slice(0,100))]);
+  }
   let running = false;
   async function tick() {
     if (running) return; running = true;
     try {
       const subs = subscribers();
+      if (!subs.toks.length) return;
+      try { await playerNews(subs); } catch(e) { S.lastError=e.message; }
       const r = await cached(`/fixtures?date=${todayStr()}&timezone=${encodeURIComponent(TZ)}`, 20e3); // shared with app + analyst
-      const watch = r.data.filter(f => [...subs.prefs.values()].some(p => interested(p, f) || p.followedPlayers?.some(x => x.team === f.teams.home.id || x.team === f.teams.away.id)) || subs.toks.some(t => t.fixture === f.fixture.id));
+      const watch = r.data.filter(f => [...subs.prefs.values()].some(p => interested(p, f) || p.followedPlayers?.some(x => x.team === f.teams.home.id || x.team === f.teams.away.id || f.events?.some(e=>e.player?.id === x.id))) || subs.toks.some(t => t.fixture === f.fixture.id));
       const active = watch.filter(f => LIVE.has(f.fixture.status.short) || DONE.has(f.fixture.status.short));
       S.watched = watch.length;
       for (let i = 0; i < active.length; i += 20) {
@@ -160,7 +199,7 @@ function start(app, { cached, q, db, save, todayStr, TZ, health }) {
         }
       }
       // important analyst insights -> fans of that match
-      const fresh = q('SELECT * FROM insights WHERE id>? ORDER BY id', [lastInsight]);
+      const fresh = hasInsights ? q('SELECT * FROM insights WHERE id>? ORDER BY id', [lastInsight]) : [];
       for (const i of fresh) {
         lastInsight = i.id;
         if (['red', 'ht', 'ft'].includes(i.type)) continue; // already covered by event notifications

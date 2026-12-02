@@ -316,7 +316,7 @@ struct PlayerSeasonStat: Codable, Hashable {
 }
 struct PlayerFollow: Codable, Hashable { let id: Int; let team: Int? }
 struct PlayerDossier: Decodable {
-    struct Stint: Decodable { var team: LooseRef; var seasons: [Int]; var national: Bool?; var arrivals: [Arrival]?; var apps: Int?; var goals: Int?; var assists: Int? }
+    struct Stint: Decodable { var scope: String?; var asOf: String?; var team: LooseRef; var seasons: [Int]; var national: Bool?; var arrivals: [Arrival]?; var apps: Int?; var goals: Int?; var assists: Int? }
     struct Arrival: Decodable { var date: String?; var type: String? }
     struct Honour: Decodable { var name: String; var country: String?; var seasons: [String]; var individual: Bool? }
     struct Update: Decodable { var title: String; var date: String; var category: String; var detail: String?; var source: String; var url: String? }

@@ -23,7 +23,9 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         [.banner, .sound, .list]
     }
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
-        if let id = response.notification.request.content.userInfo["fixture"] as? Int {
+        if let id = response.notification.request.content.userInfo["player"] as? Int {
+            await MainActor.run { DeepLink.shared.playerId = id }
+        } else if let id = response.notification.request.content.userInfo["fixture"] as? Int {
             await MainActor.run { DeepLink.shared.fixtureId = id }
         }
     }
@@ -31,7 +33,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
 
 struct PushRegistration: Codable { var device: String; var kind: String; var token: String; var fixture: Int? }
 
-@Observable final class DeepLink { static let shared = DeepLink(); var fixtureId: Int? }
+@Observable final class DeepLink { static let shared = DeepLink(); var fixtureId: Int?; var playerId: Int? }
 
 enum Notifier {
     static func requestPermission() async -> Bool {

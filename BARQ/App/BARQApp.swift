@@ -64,6 +64,9 @@ struct RootView: View {
         .sheet(item: Binding(get: { deepLink.fixtureId.map { IdBox(id: $0) } }, set: { deepLink.fixtureId = $0?.id })) { box in
             NavigationStack { MatchCenterView(fixtureId: box.id) }
         }
+        .sheet(item: Binding(get: { deepLink.playerId.map { IdBox(id: $0) } }, set: { deepLink.playerId = $0?.id })) { box in
+            NavigationStack { PlayerView(playerId: box.id).barqDestinations() }
+        }
         .task {
             await LaunchGate.wait()
             // Launch arguments used by CI screenshots: -startTab matches|ai|favorites|search, -openMatch <id>

@@ -168,7 +168,7 @@ struct PlayerGameRow: View {
                     if !foot.isEmpty { Text(verbatim:foot).font(.caption).foregroundStyle(.secondary) }
                 }
             }
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).accessibilityIdentifier("player-game-\(game.id)")
     }
 }
 

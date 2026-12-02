@@ -22,12 +22,16 @@ struct PlayerView: View {
     @State private var retry = 0
     @State private var comparing = false
     @State private var notifyDenied = false
+    @State private var followLimit = false
     @State private var clubColor = Color.accentColor
     private var p: PlayerInfo? { profile?.player }
     private var name: String { p?.name ?? origin?.name ?? "" }
     private var primary: PlayerSeasonStat? {
         let values = profile?.stats ?? []
-        return values.first { $0.league?.id == origin?.league?.id && $0.team?.id == origin?.team?.id } ?? values.first
+        if let club = profile?.player?.team?.id ?? origin?.team?.id {
+            return values.first { $0.team?.id == club && $0.league?.id == origin?.league?.id } ?? values.first { $0.team?.id == club }
+        }
+        return values.first
     }
     private var team: TeamRef? {
         if let t = p?.team ?? origin?.team { return t }
@@ -98,7 +102,7 @@ struct PlayerView: View {
                             PlayerFormChart(matches: recent ?? [], teamID: team?.id)
                             ForEach(recent ?? []) { PlayerGameRow(game: $0, team: team) }
                             if recent?.isEmpty == true { PlayerEmpty(text: "لا توجد مشاركات منشورة") }
-                        case .career: PlayerCareer(data: sections["career"])
+                        case .career: PlayerCareer(data: sections["career"], playerID: playerId)
                         case .honours: PlayerHonours(data: sections["honours"])
                         case .news: PlayerUpdates(data: sections["updates"])
                         }
@@ -138,6 +142,7 @@ struct PlayerView: View {
             HStack {
                 Button(following ? "تتابعه" : "متابعة", systemImage: following ? "bell.fill" : "bell.badge") {
                     if following { store.followedPlayers.removeAll { $0.id == playerId }; notifyDenied = false }
+                    else if store.followedPlayers.count >= 500 { followLimit = true }
                     else {
                         store.followedPlayers.append(.init(id: playerId, team: team?.id))
                         Task { notifyDenied = !(await Notifier.requestPermission()) }
@@ -147,6 +152,7 @@ struct PlayerView: View {
                     AnalystChatView(playerContext: AnalystContext(fixtureId: origin?.fixture, teamIds: team.map { [$0.id] }, playerIds: [playerId]), playerName: name)
                 } label: { Label("اسأل المحلل", systemImage: "waveform") }.buttonStyle(.glass)
             }.font(.subheadline)
+            if followLimit { Text("وصلت إلى حد متابعة اللاعبين").font(.caption) }
             if notifyDenied { Text("المتابعة مفعّلة. فعّل الإشعارات من إعدادات الآيفون.").font(.caption) }
         }.padding(16).frame(maxWidth: .infinity)
         .background(LinearGradient(colors: [clubColor.opacity(0.45), clubColor.opacity(0.07), .clear], startPoint: .topLeading, endPoint: .bottomTrailing), in: RoundedRectangle(cornerRadius: 30))
@@ -196,7 +202,13 @@ struct PlayerView: View {
     }
     private func dossier(_ key: String, suffix: String = "") async throws -> PlayerDossier {
         let path = "/api/player/\(playerId)/dossier/\(key)\(suffix)"
-        let data: PlayerDossier = try await API.shared.get(path, maxAge: 3600, attempts: 1)
+        let data: PlayerDossier
+        do { data = try await API.shared.get(path, maxAge: retry == 0 ? 3600 : 0, attempts: 1) }
+        catch {
+            try Task.checkCancellation()
+            guard let cached: PlayerDossier = await API.shared.saved(path, after: error) else { throw error }
+            data = cached
+        }
         try Task.checkCancellation()
         guard data.playerId == playerId else { throw APIError.server("PLAYER_NOT_FOUND") }
         return data

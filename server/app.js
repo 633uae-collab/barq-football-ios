@@ -14,7 +14,7 @@ const date = value => {
     || new Date(value).toISOString().slice(0, 10) !== value) throw new ServiceError('INVALID_DATE', 400);
   return value;
 };
-function createApp({ provider, storage, storageMode = 'persistent', observations, analyst }) {
+function createApp({ provider, storage, storageMode = 'persistent', observations, analyst, pushEnabled = false }) {
   const app = express(); app.disable('x-powered-by');
   // Random per-install device ID is the existing client's capability. Never enumerate it.
   // No proxy headers trusted here: prevents spoofed addresses bypassing the budget.
@@ -113,6 +113,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   require('./player-dossier').registerPlayerDossier(app, get, id);
   app.get('/api/player/:id', async (req, res) => {
     const player = id(req.params.id);
+    if (player>=4e9) return res.json(await require('./player-external').profile(player,req.query));
     let season = req.query.season;
     if (season === undefined) {
       const r = await get('/players/seasons', { player }, 86400000);
@@ -122,7 +123,8 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       throw new ServiceError('PLAYER_SEASON_UNAVAILABLE', 404);
     const r = await get('/players', { id: player, season }, 3600000);
     if (!r.data[0]) throw new ServiceError('PLAYER_NOT_FOUND', 404);
-    res.json({ player: r.data[0].player, stats: (r.data[0].statistics || []).map(N.playerStat), stale: r.stale });
+    if (r.data[0].player?.id !== player) throw new ServiceError('PLAYER_NOT_FOUND',404);
+    res.json({ season:Number(season), player: r.data[0].player, stats: (r.data[0].statistics || []).map(N.playerStat), stale: r.stale });
   });
   app.get('/api/search', async (req, res) => {
     if (typeof req.query.q !== 'string' || req.query.q.trim().length > 80) throw new ServiceError('INVALID_QUERY', 400);
@@ -151,7 +153,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     }
     if (![0, 1, 2].includes(b.level)) throw new ServiceError('INVALID_PREFERENCES', 400);
     if (b.followedPlayers != null && (!Array.isArray(b.followedPlayers) || b.followedPlayers.length > 500 ||
-        b.followedPlayers.some(x => !Number.isSafeInteger(x.id) || x.id <= 0 || (x.team != null && (!Number.isSafeInteger(x.team) || x.team <= 0))))) throw new ServiceError('INVALID_PREFERENCES',400);
+        b.followedPlayers.some(x => !x || !Number.isSafeInteger(x.id) || x.id <= 0 || (x.team != null && (!Number.isSafeInteger(x.team) || x.team <= 0))))) throw new ServiceError('INVALID_PREFERENCES',400);
     const body = Object.fromEntries(['favTeams', 'favLeagues', 'saved', 'muted', 'level'].map(k => [k, b[k]]));
     if (Array.isArray(b.followedPlayers)) body.followedPlayers = b.followedPlayers.map(({id,team})=>({id,team}));
     storage.db.run('INSERT INTO prefs(device,body,at) VALUES(?,?,?) ON CONFLICT(device) DO UPDATE SET body=excluded.body,at=excluded.at',
@@ -180,6 +182,9 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   // Original recordings are not fabricated when the recording module is unavailable.
   for (const route of ['/api/feed', '/api/insights/:id']) app.get(route, (_req, res) => res.status(503).json({ error: 'ANALYST_ENGINE_NOT_RESTORED' }));
   for (const route of ['/api/replay', '/api/replay/:id/:step']) app.get(route, (_req, res) => res.status(503).json({ error: 'REPLAY_RECORDINGS_NOT_RESTORED' }));
+  if (pushEnabled && storageMode === 'persistent') {
+    require('./notify').start(app,{...storage,cached:(path,ttl)=>provider.get(path,ttl),todayStr:today,TZ});
+  }
   for (const method of ['post', 'delete']) app[method](method === 'post' ? '/api/push/register' : '/api/push/:device', (_req, res) =>
     res.status(503).json({ error: 'PUSH_INTEGRATION_NOT_RESTORED' }));
   app.get('/api/stars', async (req, res) => {

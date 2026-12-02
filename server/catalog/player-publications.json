@@ -3,19 +3,107 @@
     "name": "Kai Havertz",
     "canonicalId": 978,
     "career": [
-      {"team":{"id":168,"name":"Bayer Leverkusen","logo":"https://media.api-sports.io/football/teams/168.png"},"seasons":[2016,2020],"national":false},
-      {"team":{"id":49,"name":"Chelsea","logo":"https://media.api-sports.io/football/teams/49.png"},"seasons":[2020,2023],"national":false,"arrivals":[{"type":"انتقال دائم","date":"2020"}]},
-      {"team":{"id":42,"name":"Arsenal","logo":"https://a.espncdn.com/i/teamlogos/soccer/500/359.png"},"seasons":[2023],"national":false,"arrivals":[{"type":"انتقال دائم","date":"2023-06-28"}]}
+      {
+        "team": {
+          "id": 168,
+          "name": "Bayer Leverkusen",
+          "logo": "https://media.api-sports.io/football/teams/168.png"
+        },
+        "seasons": [
+          2016,
+          2020
+        ],
+        "national": false
+      },
+      {
+        "team": {
+          "id": 49,
+          "name": "Chelsea",
+          "logo": "https://media.api-sports.io/football/teams/49.png"
+        },
+        "seasons": [
+          2020,
+          2023
+        ],
+        "national": false,
+        "arrivals": [
+          {
+            "type": "انتقال دائم",
+            "date": "2020"
+          }
+        ]
+      },
+      {
+        "team": {
+          "id": 42,
+          "name": "Arsenal",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+        },
+        "seasons": [
+          2023
+        ],
+        "national": false,
+        "arrivals": [
+          {
+            "type": "انتقال دائم",
+            "date": "2023-06-28"
+          }
+        ]
+      },
+      {
+        "team": {
+          "id": 25,
+          "name": "ألمانيا",
+          "logo": "https://media.api-sports.io/football/teams/25.png"
+        },
+        "national": true,
+        "seasons": [
+          2018,
+          2026
+        ],
+        "apps": 65,
+        "goals": 25,
+        "scope": "DFB · المنتخب الأول",
+        "asOf": "2026-11-16"
+      }
     ],
-    "honours":[
-      {"name":"UEFA Champions League","seasons":["2020/21"]},
-      {"name":"UEFA Super Cup","seasons":["2021"]},
-      {"name":"FIFA Club World Cup","seasons":["2021"]}
+    "honours": [
+      {
+        "name": "UEFA Champions League",
+        "seasons": [
+          "2020/21"
+        ]
+      },
+      {
+        "name": "UEFA Super Cup",
+        "seasons": [
+          "2021"
+        ]
+      },
+      {
+        "name": "FIFA Club World Cup",
+        "seasons": [
+          "2021"
+        ]
+      }
     ],
-    "news":[
-      {"category":"transfer","date":"2023-06-28","title":"هافرتز ينتقل من تشيلسي إلى أرسنال","source":"Chelsea FC","url":"https://www.chelseafc.com/en/news/article/havertz-leaves-for-arsenal"},
-      {"category":"quote","date":"2023-06-28","title":"هافرتز يصف انضمامه إلى أرسنال بأنه خطوة مثيرة في مسيرته","source":"Premier League","url":"https://www.premierleague.com/en/news/3559853"}
+    "news": [
+      {
+        "category": "transfer",
+        "date": "2023-06-28",
+        "title": "هافرتز ينتقل من تشيلسي إلى أرسنال",
+        "source": "Chelsea FC",
+        "url": "https://www.chelseafc.com/en/news/article/havertz-leaves-for-arsenal"
+      },
+      {
+        "category": "quote",
+        "date": "2023-06-28",
+        "title": "هافرتز يصف انضمامه إلى أرسنال بأنه خطوة مثيرة في مسيرته",
+        "source": "Premier League",
+        "url": "https://www.premierleague.com/en/news/3559853"
+      }
     ],
-    "source":"https://www.chelseafc.com/en/news/article/havertz-leaves-for-arsenal"
+    "source": "https://www.chelseafc.com/en/news/article/havertz-leaves-for-arsenal",
+    "internationalSource": "https://datencenter.dfb.de/datencenter/mannschaft/deutschland/rekord-spieler/2"
   }
 }

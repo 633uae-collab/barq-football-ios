@@ -38,7 +38,10 @@
         "sot": 9,
         "yellow": 1,
         "red": 0,
-        "saves": 0
+        "saves": 0,
+        "minutes": 911,
+        "xG": 3.45,
+        "xA": 0.78
       }
     ],
     "season": 2026,
@@ -115,6 +118,69 @@
         },
         "goals": 0,
         "assists": 0
+      },
+      {
+        "id": 1557453,
+        "date": "2026-11-01T20:30:00+04:00",
+        "fixture": {
+          "id": 1557453,
+          "date": "2026-11-01T20:30:00+04:00",
+          "ts": 1793550600,
+          "status": {
+            "long": "Match Finished",
+            "short": "FT",
+            "elapsed": 90,
+            "extra": null
+          },
+          "venue": "Anfield",
+          "referee": "Andrew Madley",
+          "league": {
+            "id": 39,
+            "name": "الدوري الإنجليزي",
+            "logo": "https://media.api-sports.io/football/leagues/39.png",
+            "round": "Regular Season - 9",
+            "country": "England",
+            "season": 2026
+          },
+          "home": {
+            "id": 40,
+            "name": "Liverpool",
+            "logo": "https://media.api-sports.io/football/teams/40.png",
+            "winner": false
+          },
+          "away": {
+            "id": 42,
+            "name": "Arsenal",
+            "logo": "https://media.api-sports.io/football/teams/42.png",
+            "winner": true
+          },
+          "goals": {
+            "home": 0,
+            "away": 1
+          },
+          "score": {
+            "halftime": {
+              "home": 0,
+              "away": 1
+            },
+            "fulltime": {
+              "home": 0,
+              "away": 1
+            },
+            "extratime": {
+              "home": null,
+              "away": null
+            },
+            "penalty": {
+              "home": null,
+              "away": null
+            }
+          }
+        },
+        "opponent": "Liverpool",
+        "opponentLogo": "https://media.api-sports.io/football/teams/40.png",
+        "league": "الدوري الإنجليزي",
+        "rating": "7.73"
       },
       {
         "id": 4401915312,
@@ -271,6 +337,22 @@
             "date": "2023-06-28"
           }
         ]
+      },
+      {
+        "team": {
+          "id": 25,
+          "name": "ألمانيا",
+          "logo": "https://media.api-sports.io/football/teams/25.png"
+        },
+        "national": true,
+        "seasons": [
+          2018,
+          2026
+        ],
+        "apps": 65,
+        "goals": 25,
+        "scope": "DFB · المنتخب الأول",
+        "asOf": "2026-11-16"
       }
     ]
   },

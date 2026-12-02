@@ -31,6 +31,34 @@ function registerPlayerDossier(app, get, id) {
       payload = {career};
       break;
     }
+    case 'stint': {
+      const team=id(req.query.team);
+      const membership=(await fetch('/players/teams',{player})).find(x=>x.team?.id===team);
+      if(!membership) throw new ServiceError('TEAM_NOT_FOUND',404);
+      const seasons=[...new Set(membership.seasons || [])].filter(Number.isInteger).sort();
+      const sums={apps:0,goals:0,assists:0}, complete={apps:true,goals:true,assists:true};
+      for(let i=0;i<seasons.length;i+=2) {
+        const batch=await Promise.all(seasons.slice(i,i+2).map(season=>fetch('/players',{id:player,season})));
+        for(const year of batch) {
+          const stats=year.find(p=>p.player?.id===player)?.statistics?.filter(s=>s.team?.id===team) || [];
+          const per=new Set();
+          for(const s of stats) {
+            const k=s.league?.id;
+            if(k==null || per.has(k)) { for(const f in complete) complete[f]=false; continue; }
+            per.add(k);
+            const fields={apps:s.games?.appearences,goals:s.goals?.total,assists:s.goals?.assists};
+            for(const [f,n] of Object.entries(fields)) {
+              if(Number.isInteger(n)) sums[f]+=n;
+              else complete[f]=false;
+            }
+          }
+          if(!stats.length) for(const f in complete) complete[f]=false;
+        }
+      }
+      const stats=Object.fromEntries(Object.entries(sums).filter(([f])=>seasons.length && complete[f]));
+      payload={career:[{team:membership.team,seasons,scope:'البطولات التي يغطيها المصدر',...stats}]};
+      break;
+    }
     case 'honours': {
       const rows = await fetch('/trophies', {player});
       const groups = new Map();
@@ -51,13 +79,15 @@ function registerPlayerDossier(app, get, id) {
         .filter(t=>t.date && t.teams?.in?.name && t.teams?.out?.name)
         .map(t=>({date:t.date,title:t.teams.out.name+' → '+t.teams.in.name,category:'transfer',detail:t.type,source:'API-Football'})) : [];
       news.push(...(article?.news || []).filter(a=>!news.some(x=>x.date===a.date && x.category===a.category)));
-      payload = {news, injuries:medical.status === 'fulfilled' ? medical.value.filter(x=>x.type && x.start) : undefined};
+      const injuries=medical.status === 'fulfilled' ? medical.value.filter(x=>x.type && x.start && !/suspend|yellow card|red card|international duty/i.test(x.type))
+        .map(x=>({type:x.type,start:x.start,end:x.end && x.end <= new Date().toISOString().slice(0,10)?x.end:undefined})) : undefined;
+      payload = {news,injuries:injuries ?? article?.injuries,valuations:article?.valuations,heatmap:article?.heatmap};
       break;
     }
     case 'matches': {
-      const team=id(req.query.team), league=id(req.query.league), season=id(req.query.season);
+      const team=id(req.query.team), season=id(req.query.season);
       if (season < 1900 || season > new Date().getUTCFullYear()+1) throw new ServiceError('INVALID_SEASON',400);
-      const rows=(await fetch('/fixtures',{team,league,season,status:'FT-AET-PEN'},3600000))
+      const rows=(await fetch('/fixtures',{team,season,status:'FT-AET-PEN'},3600000))
         .sort((a,b)=>b.fixture.timestamp-a.fixture.timestamp).slice(0,20);
       const all=rows.length ? await fetch('/fixtures',{ids:rows.map(f=>f.fixture.id).join('-')},3600000) : [];
       const matches=[];

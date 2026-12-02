@@ -3,6 +3,10 @@ import Charts
 
 struct PlayerCareer: View {
     let data: PlayerDossier?
+    let playerID: Int
+    @State private var selected: Int?
+    @State private var totals: [Int: PlayerDossier.Stint] = [:]
+    @State private var failed: Int?
     var body: some View {
         VStack(alignment:.leading,spacing:12) {
             SectionHeader(title:"المسيرة الاحترافية",symbol:"point.topleft.down.to.point.bottomright.curvepath")
@@ -25,8 +29,14 @@ struct PlayerCareer: View {
                                         ForEach(Array((s.arrivals ?? []).enumerated()),id:\.offset) { _,a in
                                             Text(verbatim:[a.date,a.type].compactMap { $0 }.joined(separator:" · ")).font(.caption)
                                         }
-                                        let stats = [s.apps.map { "\($0) مباراة" },s.goals.map { "\($0) هدف" },s.assists.map { "\($0) صناعة" }].compactMap { $0 }
+                                        let total = s.team.id.flatMap { totals[$0] } ?? s
+                                        let stats = [total.apps.map { "\($0) مباراة" },total.goals.map { "\($0) هدف" },total.assists.map { "\($0) صناعة" }].compactMap { $0 }
                                         if !stats.isEmpty { Text(verbatim:stats.joined(separator:"  ·  ")).font(.caption) }
+                                        if let source=total.scope { Text(verbatim:[source,total.asOf].compactMap { $0 }.joined(separator:" · ")).font(.caption2).foregroundStyle(.secondary) }
+                                        if let teamID=s.team.id, playerID < 4_000_000_000, totals[teamID] == nil, stats.isEmpty {
+                                            if selected==teamID { ProgressView() }
+                                            else { Button(failed==teamID ? "إعادة المحاولة" : "إحصائيات الفترة") { selected=teamID }.font(.caption) }
+                                        } else if stats.isEmpty, total.scope != nil { PlayerEmpty(text:"لا توجد حصيلة مكتملة للفترة") }
                                     }
                                 }
                             }
@@ -34,6 +44,15 @@ struct PlayerCareer: View {
                     }
                 }
             }
+        }.task(id:selected) {
+            guard let teamID=selected else { return }
+            do {
+                let d: PlayerDossier=try await API.shared.get("/api/player/\(playerID)/dossier/stint?team=\(teamID)",maxAge:86400)
+                try Task.checkCancellation()
+                guard d.playerId==playerID, let row=d.career?.first, row.team.id==teamID else { throw APIError.badResponse }
+                totals[teamID]=row; failed=nil
+            } catch { if !Task.isCancelled { failed=teamID } }
+            if !Task.isCancelled { selected=nil }
         }
     }
 }
