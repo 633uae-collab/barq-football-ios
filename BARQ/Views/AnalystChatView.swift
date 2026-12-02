@@ -3,6 +3,8 @@ import SwiftUI
 struct AnalystChatView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var welcome: AnalystWelcome?
+    @State private var welcomeError: String?
+    @State private var welcomeAttempt = 0
     @State private var visible = false
     @State private var archive = AnalystConversations()
     @State private var question = ""
@@ -18,7 +20,11 @@ struct AnalystChatView: View {
                         VStack(spacing: 16) {
                             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                                 Text(welcome?.displayText(at: timeline.date, english: en) ?? AnalystWelcome.fallback(english: en))
-                                    .font(.title3.weight(.medium)).multilineTextAlignment(.center).accessibilityIdentifier("analyst-welcome")
+                                    .font(.title3.weight(.medium)).multilineTextAlignment(.center).accessibilityIdentifier("analyst-welcome").accessibilityValue(welcome == nil ? "" : L.s("تم التحديث"))
+                            }
+                            if let welcomeError {
+                                Text(verbatim: welcomeError).font(.caption).foregroundStyle(.secondary)
+                                Button("إعادة المحاولة") { welcomeAttempt += 1 }.font(.caption)
                             }
                         }.frame(maxWidth: .infinity).padding(.vertical, 50)
                     }
@@ -63,13 +69,21 @@ struct AnalystChatView: View {
         }
         .onAppear { visible = true }
         .onDisappear { visible = false }
-        .task(id: "\(visible)-\(scenePhase == .active)-\(archive.current.turns.isEmpty)-\(en)") {
+        .onFootballReconnect { if welcomeError != nil { welcomeAttempt += 1 } }
+        .task(id: "\(welcomeAttempt)-\(visible)-\(scenePhase == .active)-\(archive.current.turns.isEmpty)-\(en)") {
             guard visible, scenePhase == .active, archive.current.turns.isEmpty else { return }
             await LaunchGate.wait()
             guard !Task.isCancelled else { return }
             welcome = nil
             while !Task.isCancelled {
-                if let value = try? await API.shared.analystWelcome(language: en ? "en" : "ar"), !Task.isCancelled { welcome = value }
+                do {
+                    let value = try await API.shared.analystWelcome(language: en ? "en" : "ar")
+                    try Task.checkCancellation()
+                    welcome = value; welcomeError = nil
+                } catch {
+                    if !Task.isCancelled { welcomeError = error.localizedDescription }
+                    return
+                }
                 do { try await Task.sleep(for: .seconds(60)) } catch { return }
             }
         }

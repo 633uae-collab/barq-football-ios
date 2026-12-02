@@ -42,7 +42,7 @@ jobs:
           xcrun simctl terminate "$UDID" com.apple.Preferences
           # Resolve the exact booted phone. Generic -showdestinations can return
           # only placeholders while CoreSimulator registers a fresh runner.
-          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests \
+          TEST_RUNNER_FOTIQ_VERIFY_SERVICE=1 xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests \
             -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 \
             -showBuildSettings > qa/destinations.log 2>&1 || { tail -40 qa/destinations.log; exit 1; }
       - name: Verify fixture evidence and saved selections
@@ -58,7 +58,7 @@ jobs:
           xcrun simctl keychain "$UDID" add-root-cert "$dir/local.pem"
           python3 ci/home-fixture-replay.py "$dir/local.pem" "$dir/key.pem" >qa/replay.log 2>&1 &
           trap 'kill $! || true' EXIT
-          xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath qa/Home.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test -only-testing:BARQUITests/HomeLayoutUITests -only-testing:BARQUITests/P0OfflineOnboardingUITests -only-testing:BARQUITests/PremiumExperienceUITests/testArabicAnalystIconRotatesOnHomeBeforeSelectingAnyTab -only-testing:BARQUITests/PremiumExperienceUITests/testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs >qa/ui.log 2>&1 || { grep ' : XCTAssert' qa/ui.log || true; tail -60 qa/ui.log; exit 1; }
+          TEST_RUNNER_FOTIQ_VERIFY_SERVICE=1 xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 -derivedDataPath dd -parallel-testing-enabled NO -resultBundlePath qa/Home.xcresult CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- FOTIQ_API_BASE=https://127.0.0.1:9 test -only-testing:BARQUITests/HomeLayoutUITests -only-testing:BARQUITests/P0OfflineOnboardingUITests -only-testing:BARQUITests/PremiumExperienceUITests/testArabicAnalystIconRotatesOnHomeBeforeSelectingAnyTab -only-testing:BARQUITests/PremiumExperienceUITests/testEnglishAnalystTabKeepsItsAnimatedEmblemAcrossTabs >qa/ui.log 2>&1 || { grep ' : XCTAssert' qa/ui.log || true; tail -60 qa/ui.log; exit 1; }
       - name: Export verified Home and glass picker screenshots
         if: always()
         run: |

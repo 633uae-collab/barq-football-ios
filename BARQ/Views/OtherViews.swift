@@ -303,7 +303,7 @@ struct SearchView: View {
         .task(id: "\(q)|\(retry)") {
             let term = q.trimmingCharacters(in: .whitespaces)
             r = nil; error = nil; loading = false
-            guard term.count >= 2 else { return }
+            guard term.count >= 3 else { return }
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             guard !Task.isCancelled else { return }
             loading = true

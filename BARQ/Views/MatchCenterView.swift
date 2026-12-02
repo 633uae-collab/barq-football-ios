@@ -553,7 +553,7 @@ struct H2HSection: View {
     @State private var list: [Fixture]?
     @State private var error: String?
     var body: some View {
-        LoadState(value: list, error: error) { l in
+        LoadState(value: list, error: error, retry: load) { l in
             if l.isEmpty { EmptyState(symbol: "shield.lefthalf.filled", title: "لا توجد مواجهات سابقة") }
             else {
                 let hw = l.filter { ($0.home.id == home && $0.home.winner == true) || ($0.away.id == home && $0.away.winner == true) }.count
@@ -562,7 +562,17 @@ struct H2HSection: View {
                 ForEach(l) { MatchRow(f: $0) }
             }
         }
-        .task { do { list = try await (API.shared.get("/api/h2h/\(home)/\(away)") as FixtureList).fixtures } catch { self.error = error.localizedDescription } }
+        .task { await load() }
+        .onFootballReconnect { if error != nil { Task { await load() } } }
+    }
+    private func load() async {
+        let path = "/api/h2h/\(home)/\(away)"
+        do { list = try await (API.shared.get(path, maxAge: 300) as FixtureList).fixtures; error = nil }
+        catch {
+            guard !Task.isCancelled else { return }
+            if list == nil, let cached: FixtureList = await API.shared.saved(path, after: error) { list = cached.fixtures }
+            self.error = error.localizedDescription
+        }
     }
     func stat(_ n: Int, _ t: LocalizedStringKey) -> some View {
         VStack { Text("\(n)").font(.title.bold()); Text(t).font(.caption) }.frame(maxWidth: .infinity).padding(10).glassEffect(.regular, in: .rect(cornerRadius: 16))
@@ -574,7 +584,7 @@ struct PredictionSection: View {
     @State private var p: Prediction?
     @State private var error: String?
     var body: some View {
-        LoadState(value: p, error: error) { p in
+        LoadState(value: p, error: error, retry: load) { p in
             if let pc = p.percent, let t = p.teams {
                 VStack(alignment: .leading, spacing: 14) {
                     Label("احتمالات تقديرية للفوز (API-SPORTS)", systemImage: "chart.pie").font(.headline)
@@ -590,7 +600,17 @@ struct PredictionSection: View {
                 }.padding().glassEffect(.regular, in: .rect(cornerRadius: 22))
             } else { EmptyState(symbol: "chart.pie", title: "لا يوجد توقع لهذه المباراة") }
         }
-        .task { do { p = try await API.shared.get("/api/predictions/\(fixtureId)", maxAge: 3600) } catch { self.error = error.localizedDescription } }
+        .task { await load() }
+        .onFootballReconnect { if error != nil { Task { await load() } } }
+    }
+    private func load() async {
+        let path = "/api/predictions/\(fixtureId)"
+        do { p = try await API.shared.get(path, maxAge: 3600); error = nil }
+        catch {
+            guard !Task.isCancelled else { return }
+            if p == nil { p = await API.shared.saved(path, after: error) }
+            self.error = error.localizedDescription
+        }
     }
     func pct(_ s: String?) -> Double { Double((s ?? "0").replacingOccurrences(of: "%", with: "")) ?? 0 }
 }
@@ -624,7 +644,7 @@ struct MatchAISection: View {
     @State private var r: InsightsResponse?
     @State private var error: String?
     var body: some View {
-        LoadState(value: r, error: error) { r in
+        LoadState(value: r, error: error, retry: load) { r in
             VStack(spacing: 10) {
                 HStack {
                     Image(systemName: "brain.head.profile").foregroundStyle(.cyan)
@@ -635,12 +655,22 @@ struct MatchAISection: View {
                 ForEach(r.insights) { InsightCard(insight: $0) }
             }
         }
+        .onFootballReconnect { if error != nil { Task { await load() } } }
         .task {
-            while !Task.isCancelled {
-                do { r = try await API.shared.get("/api/insights/\(fixtureId)"); error = nil } catch { self.error = error.localizedDescription }
-                if !live { break }
-                try? await Task.sleep(for: .seconds(30))
+            await load()
+            while live && !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(30)) } catch { return }
+                if error == nil { await load() }
             }
+        }
+    }
+    private func load() async {
+        let path = "/api/insights/\(fixtureId)"
+        do { r = try await API.shared.get(path); error = nil }
+        catch {
+            guard !Task.isCancelled else { return }
+            if r == nil { r = await API.shared.saved(path, after: error) }
+            self.error = error.localizedDescription
         }
     }
     func statusText(_ r: InsightsResponse) -> String {

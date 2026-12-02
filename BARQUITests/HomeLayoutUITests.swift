@@ -122,6 +122,51 @@ final class HomeLayoutUITests: XCTestCase {
         XCTAssertTrue(away.label.contains("Gabriel Magalhães"), away.label)
     }
 
+    func testProviderBackedScreensOnIPhone() throws {
+        try XCTSkipUnless(ProcessInfo.processInfo.environment["FOTIQ_VERIFY_SERVICE"] == "1")
+        continueAfterFailure = false
+        let app = XCUIApplication.fotiq()
+        func open(_ page: String, id: Int = 0, query: String = "") {
+            app.terminate()
+            app.launchArguments = ["-screen", page, "-id", String(id), "-q", query, "-lang", "ar",
+                                   "-apiOverride", "https://barq-football-ios.onrender.com"]
+            app.launch()
+        }
+        func present(_ element: XCUIElement, _ message: String) {
+            XCTAssertTrue(element.waitForExistence(timeout: 55), message)
+        }
+        func digitRows() -> XCUIElement {
+            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "match-row-")).firstMatch
+        }
+        open("home")
+        let state = app.scrollViews["home-scroll"]
+        let loaded = NSPredicate(format: "value == %@", "جدول المباريات")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: loaded, object: state)], timeout: 55), .completed)
+        open("matches")
+        present(digitRows(), "Live schedule")
+        open("match", id: 4401879221)
+        let lineups = app.buttons["match-tab-lineups"]
+        present(lineups, "Published match")
+        lineups.tap()
+        present(app.descendants(matching: .any)["lineup-player-4000307069"].firstMatch, "Confirmed goalkeeper")
+        open("club", id: 42)
+        present(app.staticTexts["Arsenal"].firstMatch, "Club identity")
+        open("league", id: 39)
+        present(app.staticTexts["English Premier League"].firstMatch, "Competition standings")
+        open("search", query: "Havertz")
+        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Kai Havertz")).firstMatch
+        present(result, "Search returned a real player")
+        result.tap()
+        present(app.staticTexts["player-profile-name"], "Player profile")
+        XCTAssertEqual(app.staticTexts["player-profile-name"].label, "Kai Havertz")
+        present(app.staticTexts["إحصائيات الموسم"], "Season data")
+        open("ai")
+        let welcome = app.staticTexts["analyst-welcome"]
+        present(welcome, "Analyst chat")
+        let fetched = NSPredicate(format: "value != nil AND value != %@", "")
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: fetched, object: welcome)], timeout: 55), .completed)
+    }
+
     func testNotificationFiltersScrubInEnglish() {
         let app = openPickerScreen("notifications", language: "en")
         selectByDrag(in: app, prefix: "notif-filter", from: "all", to: "goals", rtl: false)

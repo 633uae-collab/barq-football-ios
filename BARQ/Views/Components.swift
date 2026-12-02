@@ -94,6 +94,7 @@ struct RemoteImage: View {
     var waitForLaunch = true
     @Environment(\.launchPreparedImages) private var prepared
     @State private var loaded: (address: String, image: UIImage)?
+    @State private var imageAttempt = 0
     var body: some View {
         Group {
             if let image = prepared[url ?? ""] ?? (loaded?.address == url ? loaded?.image : nil) { Image(uiImage: image).resizable().scaledToFit().transition(.opacity) }
@@ -101,7 +102,10 @@ struct RemoteImage: View {
         }
         .frame(width: size, height: size)
         .clipShape(circle ? AnyShape(Circle()) : AnyShape(Rectangle()))
-        .task(id: url) {
+        .onFootballReconnect {
+            if let url, prepared[url] == nil, loaded?.address != url { imageAttempt += 1 }
+        }
+        .task(id: "\(url ?? "")|\(imageAttempt)") {
             guard !Task.isCancelled else { return }
             guard let s = url, let u = URL(string: s) else { loaded = nil; return }
             // Prepared launch pixels participate in the first body evaluation;
@@ -265,6 +269,7 @@ struct MatchRow: View {
             .padding(.vertical, 12).padding(.horizontal, 10)
             .glassEffect(.regular.interactive(), in: .rect(cornerRadius: 20))
         }
+        .accessibilityIdentifier("match-row-\(f.id)")
         .buttonStyle(.plain)
         .contextMenu {
             Button { store.toggleSaved(f.id) } label: { Label(store.savedMatches.contains(f.id) ? "إزالة من المحفوظة" : "حفظ المباراة", systemImage: "bookmark") }

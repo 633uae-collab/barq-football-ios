@@ -205,7 +205,9 @@ actor API {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
-        let (data, response) = try await analystSession.data(for: request)
+        let data: Data, response: URLResponse
+        do { (data, response) = try await analystSession.data(for: request) }
+        catch { try Task.checkCancellation(); throw Self.transport(error) }
         try Self.validate(data, response)
         return try JSONDecoder().decode(AnalystWelcome.self, from: data)
     }

@@ -47,6 +47,7 @@ struct HomeView: View {
                 .padding(.top, 2)
             }
             .accessibilityIdentifier("home-scroll")
+            .accessibilityValue(loaded ? Text("جدول المباريات") : Text(""))
             .contentMargins(.bottom, 12, for: .scrollContent)
             .refreshable { await retryFeed() }
             // Native TabView supplies the safe content region. Clip the scroll surface
