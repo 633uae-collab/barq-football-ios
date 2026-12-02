@@ -7,7 +7,7 @@ const { rosterPortrait } = require('./roster-portraits');
 const TZ = 'Asia/Dubai';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
 const pathFor = (path, query) => path + '?' + new URLSearchParams(query);
-const scheduleFallbackErrors = new Set(['PLAN_LIMIT', 'LOCAL_REQUEST_BUDGET', 'API_AUTH_FAILED']);
+const scheduleFallbackErrors = new Set(['PLAN_LIMIT', 'LOCAL_REQUEST_BUDGET', 'API_AUTH_FAILED', 'UPSTREAM_REJECTED_REQUEST', 'UPSTREAM_UNAVAILABLE', 'UPSTREAM_TIMEOUT', 'API_KEY_NOT_CONFIGURED']);
 const id = value => {
   if (!/^[1-9]\d{0,9}$/.test(String(value))) throw new ServiceError('INVALID_ID', 400);
   return Number(value);
