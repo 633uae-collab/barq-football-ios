@@ -299,6 +299,7 @@ struct SearchView: View {
         .onAppear { if q.isEmpty && !initialQuery.isEmpty { q = initialQuery } }
         .overlay { if loading { ProgressView() } }
         .barqDestinations()
+        .onFootballReconnect { if error != nil { retry += 1 } }
         .task(id: "\(q)|\(retry)") {
             let term = q.trimmingCharacters(in: .whitespaces)
             r = nil; error = nil; loading = false
@@ -314,7 +315,8 @@ struct SearchView: View {
                 r = response; loading = false
             } catch {
                 guard !Task.isCancelled else { return }
-                self.error = error.localizedDescription; loading = false
+                r = await API.shared.saved("/api/search?q=\(enc)", after: error)
+                self.error = r == nil ? error.localizedDescription : L.s("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة") + " · " + error.localizedDescription; loading = false
             }
         }
     }

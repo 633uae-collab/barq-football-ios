@@ -54,6 +54,11 @@ final class HomeLayoutUITests: XCTestCase {
         XCTAssertTrue(players["lineup-player-19465"].firstMatch.waitForExistence(timeout: 8))
         XCTAssertFalse(liverpoolKeeper.exists)
         app.swipeUp(velocity: .slow)
+        let starter = players["lineup-player-19465"].firstMatch
+        starter.tap()
+        XCTAssertTrue(app.staticTexts["المعلومات الشخصية"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.staticTexts["player-profile-name"].label, "David Raya")
+        app.navigationBars.buttons.firstMatch.tap()
         let pitch = XCTAttachment(screenshot: app.screenshot())
         pitch.name = "FOTIQ lineup"
         pitch.lifetime = .keepAlways
@@ -72,6 +77,9 @@ final class HomeLayoutUITests: XCTestCase {
         bench.name = "FOTIQ substitutes and coach"
         bench.lifetime = .keepAlways
         add(bench)
+        firstSub.tap()
+        XCTAssertTrue(app.staticTexts["المعلومات الشخصية"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.staticTexts["player-profile-name"].label, "Martín Zubimendi")
 
         app.terminate()
         app.launchArguments = ["-screen", "match", "-id", "1490586", "-lang", "ar",
@@ -85,8 +93,8 @@ final class HomeLayoutUITests: XCTestCase {
 
     func testKeyPlayersShowSeasonStatsForBothClubsInAllThreeRoles() {
         let app = openPickerScreen("match", language: "ar")
-        let home = app.staticTexts["match-leader-40"]
-        let away = app.staticTexts["match-leader-42"]
+        let home = app.buttons["match-leader-link-40"]
+        let away = app.buttons["match-leader-link-42"]
         XCTAssertTrue(home.waitForExistence(timeout: 35))
         let card = app.descendants(matching: .any)["match-leaders-card"].firstMatch
         let height = app.frame.height
@@ -96,18 +104,22 @@ final class HomeLayoutUITests: XCTestCase {
                 .press(forDuration: 0.12, thenDragTo: app.coordinate(withNormalizedOffset:
                     CGVector(dx: 0.5, dy: 0.75 - distance / height)), withVelocity: .slow, thenHoldForDuration: 0.3)
         }
-        XCTAssertEqual(home.label, "Alexander Isak")
-        XCTAssertEqual(away.label, "Kai Havertz")
+        XCTAssertTrue(home.label.contains("Alexander Isak"), home.label)
+        XCTAssertTrue(away.label.contains("Kai Havertz"), away.label)
         let shot = XCTAttachment(screenshot: card.screenshot())
         shot.name = "FOTIQ verified comparison"
         shot.lifetime = .keepAlways
         add(shot)
+        away.tap()
+        XCTAssertTrue(app.staticTexts["المعلومات الشخصية"].waitForExistence(timeout: 12))
+        XCTAssertEqual(app.staticTexts["player-profile-name"].label, "Kai Havertz")
+        app.navigationBars.buttons.firstMatch.tap()
         app.segmentedControls.buttons["الوسط"].tap()
-        XCTAssertEqual(home.label, "Florian Wirtz")
-        XCTAssertEqual(away.label, "Declan Rice")
+        XCTAssertTrue(home.label.contains("Florian Wirtz"), home.label)
+        XCTAssertTrue(away.label.contains("Declan Rice"), away.label)
         app.segmentedControls.buttons["الدفاع"].tap()
-        XCTAssertEqual(home.label, "Virgil van Dijk")
-        XCTAssertEqual(away.label, "Gabriel Magalhães")
+        XCTAssertTrue(home.label.contains("Virgil van Dijk"), home.label)
+        XCTAssertTrue(away.label.contains("Gabriel Magalhães"), away.label)
     }
 
     func testNotificationFiltersScrubInEnglish() {

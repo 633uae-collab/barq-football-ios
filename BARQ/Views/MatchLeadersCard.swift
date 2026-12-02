@@ -10,13 +10,13 @@ private struct SeasonLeader: Decodable {
     let assists: Int?
     let apps: Int?
 
-    func portrait(in lineup: Lineup?) -> String? {
-        guard let lineup else { return photo }
+    func teammate(in lineup: Lineup?) -> LineupPlayer.P? {
+        guard let lineup else { return nil }
         let roster = (lineup.startXI + (lineup.substitutes ?? [])).map(\.player)
-        if let exact = roster.first(where: { $0.id == id }), let image = exact.portraitURL { return image }
+        if let exact = roster.first(where: { $0.id == id }) { return exact }
         // ESPN and API-Football use different player IDs. Only accept a unique
         // match in this club's lineup, with the same shirt and complete surname.
-        guard id >= 4_000_000_000, let number, number > 0 else { return photo }
+        guard id >= 4_000_000_000, let number, number > 0 else { return nil }
         func parts(_ value: String) -> [String] {
             value.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: Locale(identifier: "en_US_POSIX"))
                 .split { !$0.isLetter }.map(String.init)
@@ -30,7 +30,7 @@ private struct SeasonLeader: Decodable {
             return short.count >= 2 && short.first?.count == 1 && short.first?.first == full.first?.first &&
                 short.dropFirst().elementsEqual(full.dropFirst())
         }
-        return matches.count == 1 ? (matches[0].portraitURL ?? photo) : photo
+        return matches.count == 1 ? matches[0] : nil
     }
 }
 
@@ -48,6 +48,7 @@ struct MatchLeadersCard: View {
     @State private var role = "attack"
     @State private var squads: [Int: SeasonLeaders] = [:]
     @State private var failed: Set<Int> = []
+    @State private var reasons: [Int:String] = [:]
     @State private var attempt = 0
 
     var body: some View {
@@ -86,11 +87,13 @@ struct MatchLeadersCard: View {
                     Text("لم ينشر المصدر إحصاءات لهذا المركز").font(.caption).foregroundStyle(.secondary)
                 }
                 if !failed.isEmpty {
+                    if let reason = reasons[fixture.home.id] ?? reasons[fixture.away.id] { Text(verbatim: reason).font(.caption).foregroundStyle(.secondary) }
                     Button("إعادة المحاولة") { attempt += 1 }.font(.caption)
                 }
             }
         }
         .accessibilityElement(children: .contain).accessibilityIdentifier("match-leaders-card")
+        .onFootballReconnect { if !failed.isEmpty { attempt += 1 } }
         .task(id: attempt) {
             guard let season = fixture.league.season else { return }
             async let h: Void = load(fixture.home.id, season: season)
@@ -100,22 +103,29 @@ struct MatchLeadersCard: View {
     }
 
     @MainActor private func load(_ team: Int, season: Int) async {
-        guard squads[team] == nil else { return }
-        failed.remove(team)
+        guard squads[team] == nil || failed.contains(team) else { return }
+        failed.remove(team); reasons[team] = nil
+        let path = "/api/match-leaders/\(team)?league=\(fixture.league.id)&season=\(season)"
         do {
-            let data: SeasonLeaders = try await API.shared.get("/api/match-leaders/\(team)?league=\(fixture.league.id)&season=\(season)",
+            let data: SeasonLeaders = try await API.shared.get(path,
                                                               maxAge: 3600, attempts: 2)
             try Task.checkCancellation()
             guard data.team == team, data.league == fixture.league.id, data.season == season else { throw APIError.badResponse }
             squads[team] = data
         } catch {
-            if !Task.isCancelled { failed.insert(team) }
+            guard !Task.isCancelled else { return }
+            if squads[team] == nil, let cached: SeasonLeaders = await API.shared.saved(path, after: error),
+               cached.team == team, cached.league == fixture.league.id, cached.season == season { squads[team] = cached }
+            failed.insert(team)
+            reasons[team] = squads[team] == nil ? error.localizedDescription : L.s("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة")
         }
     }
 
     private func person(_ leader: SeasonLeader?, team: TeamRef) -> some View {
-        VStack(spacing: 6) {
-            RemoteImage(url: leader?.portrait(in: lineups.first { $0.team.id == team.id }),
+        let rosterPlayer = leader?.teammate(in: lineups.first { $0.team.id == team.id })
+        let photo = rosterPlayer?.portraitURL ?? leader?.photo
+        return VStack(spacing: 6) {
+            RemoteImage(url: photo,
                         fallback: "person.fill", size: 54, circle: true)
                 .background(Color.primary.opacity(0.07), in: Circle())
                 .overlay { Circle().strokeBorder(Color.primary.opacity(0.18)) }
@@ -137,6 +147,10 @@ struct MatchLeadersCard: View {
             }
             Text(verbatim: team.name).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
         }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        .playerLink(id: leader?.id, origin: PlayerOrigin(team: team, league: fixture.league, fixture: fixture.id,
+            name: leader?.name ?? "", number: leader?.number ?? rosterPlayer?.number, position: rosterPlayer?.pos,
+            photo: photo, matchStats: rosterPlayer?.matchStats))
+        .accessibilityIdentifier("match-leader-link-\(team.id)")
     }
 
     private func comparison(_ home: SeasonLeader?, _ away: SeasonLeader?) -> some View {

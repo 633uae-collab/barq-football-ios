@@ -18,8 +18,8 @@ actor API {
     init(protocolClasses: [AnyClass]? = nil, fixedBase: String? = nil, retryDelay: Double = 1, now: @escaping () -> Date = Date.init) {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 32 << 20, diskCapacity: 256 << 20)
-        c.timeoutIntervalForRequest = 10
-        c.timeoutIntervalForResource = 15
+        c.timeoutIntervalForRequest = 15
+        c.timeoutIntervalForResource = 25
         if let p = protocolClasses { c.protocolClasses = p; c.urlCache = nil }
         session = URLSession(configuration: c)
         let ai = URLSessionConfiguration.ephemeral
@@ -32,6 +32,23 @@ actor API {
         self.now = now
         self.retryDelay = retryDelay
     }
+    // Only public football GETs are eligible. Never persist chats, votes or preferences.
+    private let snapshotDisk = LaunchImageDiskCache(directory: FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("sports-responses-v1"), maximumBytes: 16 << 20, maximumEntryBytes: 1 << 20,
+        maximumEntries: 160, maximumAge: 7 * 86400)
+    private var snapshotScope: String {
+        fixed ?? UserDefaults.standard.string(forKey: "apiOverride") ?? (Bundle.main.object(forInfoDictionaryKey: "FOTIQAPIBase") as? String) ?? Self.configURL
+    }
+    private func canSave(_ path: String) -> Bool {
+        let parts = path.split(separator: "?").first?.split(separator: "/") ?? []
+        return parts.count >= 2 && parts.first == "api" && ["feed","insights","h2h","predictions","fixtures","match","player","team","league","catalog","standings","topscorers","topassists","match-leaders","search"].contains(String(parts[1])) && !parts.contains("votes")
+    }
+    func saved<T: Decodable>(_ path: String, after error: Error, as: T.Type = T.self) -> T? {
+        guard let cause = error as? APIError, case .offline = cause, canSave(path),
+              let data = mem[path]?.1 ?? snapshotDisk.load(snapshotScope + "|" + path) else { return nil }
+        return try? JSONDecoder().decode(T.self, from: data)
+    }
+
     private var mem: [String: (Date, Data)] = [:]
 
     static var configURL: String {
@@ -119,6 +136,7 @@ actor API {
                 if mem.count >= 128, let oldest = mem.min(by: { $0.value.0 < $1.value.0 })?.key {
                     mem.removeValue(forKey: oldest)
                 }
+                if canSave(path), mem[path]?.1 != data { try? snapshotDisk.save(data, for: snapshotScope + "|" + path) }
                 mem[path] = (now(), data)
                 return data
             }
@@ -130,10 +148,11 @@ actor API {
                     let nextUTC = (floor(now().timeIntervalSince1970 / 86400) + 1) * 86400
                     budgetResetsAt = Date(timeIntervalSince1970: nextUTC)
                     throw e
-                case .offline, .temporary: base = fixed
+                case .offline: base = fixed; throw e
+                case .temporary: base = fixed
                 default: throw e
                 }
-            } catch let e as DecodingError { last = e; base = fixed }
+            } catch is DecodingError { throw APIError.temporary(L.s("تعذر قراءة ردّ الخادم")) }
         }
         throw last
     }
@@ -143,7 +162,7 @@ actor API {
         do { b = try await resolveBase() } catch {
             try Task.checkCancellation()
             if let e = error as? APIError { throw e }
-            throw APIError.offline
+            throw Self.transport(error)
         }
         guard let url = URL(string: b + path) else { throw APIError.bad }
         var req = URLRequest(url: url)
@@ -153,7 +172,7 @@ actor API {
         let data: Data, resp: URLResponse
         do { (data, resp) = try await session.data(for: req) } catch {
             try Task.checkCancellation()
-            base = fixed; throw APIError.offline
+            base = fixed; throw Self.transport(error)
         }
         try Self.validate(data, resp)
         #if DEBUG && targetEnvironment(simulator)
@@ -175,6 +194,11 @@ actor API {
         return data
     }
 
+    static func transport(_ error: Error) -> APIError {
+        if let urlError = error as? URLError, [.notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff].contains(urlError.code) { return .offline }
+        return .temporary(L.s("تعذر الاتصال بخادم FOTIQ"))
+    }
+
     func analystWelcome(language: String) async throws -> AnalystWelcome {
         let b = try await resolveBase()
         guard let url = URL(string: b + "/api/analyst/welcome?lang=" + (language == "en" ? "en" : "ar")) else { throw APIError.bad }
@@ -182,7 +206,7 @@ actor API {
         request.timeoutInterval = 20
         request.cachePolicy = .reloadIgnoringLocalCacheData
         let (data, response) = try await analystSession.data(for: request)
-        guard (response as? HTTPURLResponse)?.statusCode == 200 else { throw APIError.offline }
+        try Self.validate(data, response)
         return try JSONDecoder().decode(AnalystWelcome.self, from: data)
     }
 
@@ -287,11 +311,17 @@ enum APIError: LocalizedError {
     case offline, bad, badResponse, dailyBudget, server(String), temporary(String)
     var errorDescription: String? {
         switch self {
-        case .offline: return L.s("الخادم غير متاح مؤقتاً، جرّب بعد شوي")
+        case .offline: return L.s("لا يوجد اتصال بالإنترنت")
         case .dailyBudget: return L.s("اكتمل حد تحديث المباريات اليوم. يتجدد عند الساعة ٤ صباحاً بتوقيت الإمارات.")
         case .bad: return L.s("طلب غير صالح")
         case .badResponse: return L.s("لم يؤكد الخادم حفظ التغييرات، سنحاول مرة أخرى")
-        case .server(let m), .temporary(let m): return m
+        case .server(let m), .temporary(let m):
+            switch m {
+            case "PLAYER_NOT_FOUND", "PLAYER_SEASON_UNAVAILABLE", "PLAYER_IDENTITY_UNCONFIRMED", "PRIMARY_DATA_UNAVAILABLE", "PREDICTION_NOT_AVAILABLE", "MATCH_NOT_FOUND", "CURRENT_SEASON_UNAVAILABLE": return L.s("لم ينشر المصدر هذه البيانات")
+            case "API_AUTH_FAILED", "UPSTREAM_REJECTED_REQUEST", "API_KEY_NOT_CONFIGURED": return L.s("تعذر جلب البيانات من المزوّد")
+            case "UPSTREAM_TIMEOUT", "UPSTREAM_UNAVAILABLE", "SCHEDULE_UNAVAILABLE": return L.s("تعذر الاتصال بخادم FOTIQ")
+            default: return m
+            }
         }
     }
 }

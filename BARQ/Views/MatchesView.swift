@@ -48,6 +48,7 @@ struct MatchesView: View {
             ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Route.calendar) { Image(systemName: "calendar") } }
         }
         .barqDestinations()
+        .onFootballReconnect { if error != nil { Task { await load() } } }
         .task(id: day) { data = nil; await load() }
         .task(id: store.favTeams.map(\.id)) { favDays = await FavoriteDays.load(teams: Set(store.favTeams.map(\.id))) }
         .refreshable { await load() }
@@ -55,7 +56,7 @@ struct MatchesView: View {
             // live refresh every 15s while viewing today
             while day == 0 && !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(15)) } catch { return }
-                await load()
+                if error == nil { await load() }
             }
         }
     }
@@ -68,6 +69,7 @@ struct MatchesView: View {
             data = page; error = nil
         } catch {
             guard !Task.isCancelled, requested == day else { return }
+            if data == nil { data = await API.shared.saved("/api/fixtures?date=\(Fmt.day(requested))", after: error) }
             self.error = error.localizedDescription
         }
     }
@@ -179,7 +181,7 @@ struct CalendarView: View {
         ScrollView {
             VStack(spacing: 14) {
                 DayStrip(offset: $offset, highlight: favDays)
-                LoadState(value: list, error: error) { l in
+                LoadState(value: list, error: error, retry: loadCalendar) { l in
                     if l.isEmpty { EmptyState(symbol: "calendar", title: "لا توجد مباريات في هذا اليوم") }
                     ForEach(MatchSort.byImportance(l)) { MatchRow(f: $0) }
                 }
@@ -187,8 +189,11 @@ struct CalendarView: View {
         }
         .screenBackground()
         .navigationTitle("التقويم")
-        .task(id: offset) {
-            list = nil
+        .task(id: offset) { list = nil; error = nil; await loadCalendar() }
+        .onFootballReconnect { if error != nil { Task { await loadCalendar() } } }
+        .task(id: store.favTeams.map(\.id)) { favDays = await FavoriteDays.load(teams: Set(store.favTeams.map(\.id))) }
+    }
+    private func loadCalendar() async {
             let requested = offset
             do {
                 let page: FixturesResponse = try await API.shared.get("/api/fixtures?date=\(Fmt.day(requested))", maxAge: 60)
@@ -196,9 +201,8 @@ struct CalendarView: View {
                 list = page.fixtures; error = nil
             } catch {
                 guard !Task.isCancelled, requested == offset else { return }
+                if list == nil, let snapshot: FixturesResponse = await API.shared.saved("/api/fixtures?date=\(Fmt.day(requested))", after: error) { list = snapshot.fixtures }
                 self.error = error.localizedDescription
             }
         }
-        .task(id: store.favTeams.map(\.id)) { favDays = await FavoriteDays.load(teams: Set(store.favTeams.map(\.id))) }
-    }
 }

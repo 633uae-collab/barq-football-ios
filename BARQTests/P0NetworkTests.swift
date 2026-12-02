@@ -17,6 +17,7 @@ final class P0Protocol: URLProtocol {
         Self.requests += 1
         let reply = Self.replies.isEmpty ? (500, "application/json", "{}") : Self.replies.removeFirst()
         Self.lock.unlock()
+        if reply.0 == -1 { client?.urlProtocol(self, didFailWithError: URLError(.notConnectedToInternet)); return }
         let response = HTTPURLResponse(url: request.url!, statusCode: reply.0, httpVersion: nil, headerFields: ["Content-Type": reply.1])!
         client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
         client?.urlProtocol(self, didLoad: Data(reply.2.utf8))
@@ -28,6 +29,27 @@ final class P0Protocol: URLProtocol {
 final class P0NetworkTests: XCTestCase {
     struct Body: Codable { var ok = true }
     func api() -> API { API(protocolClasses: [P0Protocol.self], fixedBase: "https://stub.local", retryDelay: 0) }
+
+    func testOfflineRestartRestoresOnlyTheRequestedSnapshotAndAcceptsFreshDataOnRetry() async throws {
+        let endpoint = "/api/player/4000231182"
+        let host = "https://" + UUID().uuidString + ".invalid"
+        func client() -> API { API(protocolClasses: [P0Protocol.self], fixedBase: host, retryDelay: 0) }
+        P0Protocol.reset([(200, "application/json", #"{"ok":true}"#)])
+        let _: Body = try await client().get(endpoint)
+        let reopened = client()
+        P0Protocol.reset([(-1, "", "")])
+        do { let _: Body = try await reopened.get(endpoint); XCTFail("Expected offline") }
+        catch APIError.offline {
+            let snapshot: Body? = await reopened.saved(endpoint, after: APIError.offline)
+            let another: Body? = await reopened.saved("/api/player/42", after: APIError.offline)
+            let serverFailure: Body? = await reopened.saved(endpoint, after: APIError.server("NOT_FOUND"))
+            XCTAssertEqual(snapshot?.ok, true); XCTAssertNil(another); XCTAssertNil(serverFailure)
+        }
+        XCTAssertEqual(P0Protocol.count, 1)
+        P0Protocol.reset([(200, "application/json", #"{"ok":false}"#)])
+        let updated: Body = try await reopened.get(endpoint)
+        XCTAssertFalse(updated.ok)
+    }
 
     func testDailyBudgetPausesSharedReadsAndRecoversAtUTCReset() async throws {
         var clock = Date(timeIntervalSince1970: 86399)

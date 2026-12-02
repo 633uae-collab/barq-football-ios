@@ -49,6 +49,12 @@ class Handler(BaseHTTPRequestHandler):
             body = dict(by_id[1557453])
             body.update(events=[], statistics=[], match=dict(body["match"], ts=int(kickoff.timestamp()),
                 date=kickoff.isoformat(), status={"short": "NS"}, goals={"home": None, "away": None}))
+        elif url.path.startswith("/story/api/player/") and not url.path.endswith("/recent"):
+            profiles = json.loads((root / "match-linked-players.json").read_text())
+            body = profiles.get(url.path.rsplit("/", 1)[-1])
+            if not body:
+                self.send_error(404)
+                return
         elif url.path.startswith("/story/api/match-leaders/"):
             team_id = url.path.rsplit("/", 1)[-1]
             # Captured responses from the beta service for the two clubs in this replay.

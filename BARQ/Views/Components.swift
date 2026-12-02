@@ -1,6 +1,7 @@
 // Score children follow the SAME semantic direction as the surrounding team row.
 // Only each number is LTR; never force the home/away pair to LTR inside an RTL row.
 import SwiftUI
+import Network
 
 /// Remote image with in-memory cache, shared disk URLCache and retry (AsyncImage gives up on the first
 /// failure/cancellation, which left placeholder shields in fast-scrolling carousels).
@@ -17,7 +18,8 @@ final class ImageStore {
         let c = URLSessionConfiguration.default
         c.urlCache = URLCache(memoryCapacity: 24 << 20, diskCapacity: 200 << 20)
         c.requestCachePolicy = .returnCacheDataElseLoad
-        c.timeoutIntervalForRequest = 15
+        c.timeoutIntervalForRequest = 10
+        c.timeoutIntervalForResource = 15
         c.httpMaximumConnectionsPerHost = 6
         return URLSession(configuration: c)
     }()
@@ -53,7 +55,12 @@ final class ImageStore {
                     mem.setObject(local, forKey: key)
                     return local
                 }
-                for attempt in 0..<3 {
+                if let bytes = await LaunchHomeCache.shared.imageBytes(key as String), let image = UIImage(data: bytes) {
+                    let decoded = image.preparingForDisplay() ?? image
+                    mem.setObject(decoded, forKey: key)
+                    return decoded
+                }
+                for attempt in 0..<2 {
                     if let (data, response) = try? await session.data(from: url),
                        (response as? HTTPURLResponse)?.statusCode == 200,
                        let image = UIImage(data: data) {
@@ -294,7 +301,7 @@ struct MatchPreview: View {
     }
 }
 
-enum Route: Hashable { case match(Int), league(Int), team(Int), player(Int), notifications, settings, calendar, leagues, news }
+enum Route: Hashable { case match(Int), league(Int), team(Int), player(Int), matchPlayer(Int, PlayerOrigin), notifications, settings, calendar, leagues, news }
 
 extension View {
     func barqDestinations() -> some View {
@@ -304,6 +311,7 @@ extension View {
             case .league(let id): LeagueCenterView(leagueId: id)
             case .team(let id): ClubView(teamId: id)
             case .player(let id): PlayerView(playerId: id)
+            case .matchPlayer(let id, let origin): PlayerView(playerId: id, origin: origin)
             case .notifications: NotificationsView()
             case .settings: SettingsView()
             case .calendar: CalendarView()
@@ -343,3 +351,37 @@ struct FixtureScore: View {
     }
 }
 
+
+
+extension View {
+    @ViewBuilder func playerLink(id: Int?, origin: PlayerOrigin) -> some View {
+        if let id, id > 0 {
+            NavigationLink(value: Route.matchPlayer(id, origin)) { self.contentShape(Rectangle()) }
+                .buttonStyle(.plain)
+        } else { self }
+    }
+}
+
+private final class FootballConnection {
+    static let shared = FootballConnection()
+    static let restored = Notification.Name("FOTIQConnectionRestored")
+    private let monitor = NWPathMonitor()
+
+    private init() {
+        var wasOffline = false
+        monitor.pathUpdateHandler = { path in
+            let online = path.status == .satisfied
+            if wasOffline && online {
+                DispatchQueue.main.async { NotificationCenter.default.post(name: Self.restored, object: nil) }
+            }
+            wasOffline = !online
+        }
+        monitor.start(queue: DispatchQueue(label: "FOTIQ.connectivity"))
+    }
+}
+extension View {
+    func onFootballReconnect(_ refresh: @escaping () -> Void) -> some View {
+        self.onAppear { _ = FootballConnection.shared }
+            .onReceive(NotificationCenter.default.publisher(for: FootballConnection.restored)) { _ in refresh() }
+    }
+}

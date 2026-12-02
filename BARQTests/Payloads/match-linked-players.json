@@ -1,0 +1,133 @@
+{
+  "19465": {
+    "player": {
+      "id": 19465,
+      "sourceId": 4000196176,
+      "name": "David Raya",
+      "photo": "https://media.api-sports.io/football/players/19465.png",
+      "number": 1,
+      "position": "Goalkeeper",
+      "age": 31,
+      "nationality": "Spain",
+      "height": "6' 0\"",
+      "weight": "174 lbs",
+      "team": {
+        "id": 42,
+        "name": "Arsenal",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+      }
+    },
+    "stats": [
+      {
+        "team": {
+          "id": 42,
+          "name": "Arsenal",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+        },
+        "league": {
+          "id": 39,
+          "name": "English Premier League",
+          "season": 2026
+        },
+        "pos": "Goalkeeper",
+        "apps": 12,
+        "goals": 0,
+        "assists": 0,
+        "shots": 0,
+        "sot": 0,
+        "yellow": 1,
+        "red": 0,
+        "saves": 25
+      }
+    ],
+    "season": 2026,
+    "source": "ESPN"
+  },
+  "47315": {
+    "player": {
+      "id": 47315,
+      "sourceId": 4000287266,
+      "name": "Martín Zubimendi",
+      "photo": "https://media.api-sports.io/football/players/47315.png",
+      "number": 36,
+      "position": "Midfielder",
+      "age": 27,
+      "nationality": "Spain",
+      "height": "5' 11\"",
+      "weight": "161 lbs",
+      "team": {
+        "id": 42,
+        "name": "Arsenal",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+      }
+    },
+    "stats": [
+      {
+        "team": {
+          "id": 42,
+          "name": "Arsenal",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+        },
+        "league": {
+          "id": 39,
+          "name": "English Premier League",
+          "season": 2026
+        },
+        "pos": "Midfielder",
+        "apps": 7,
+        "goals": 0,
+        "assists": 0,
+        "shots": 3,
+        "sot": 0,
+        "yellow": 0,
+        "red": 0,
+        "saves": 0
+      }
+    ],
+    "season": 2026,
+    "source": "ESPN"
+  },
+  "4000231182": {
+    "player": {
+      "id": 4000231182,
+      "sourceId": 4000231182,
+      "name": "Kai Havertz",
+      "number": 29,
+      "position": "Forward",
+      "age": 27,
+      "nationality": "Germany",
+      "height": "6' 4\"",
+      "weight": "183 lbs",
+      "team": {
+        "id": 42,
+        "name": "Arsenal",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+      }
+    },
+    "stats": [
+      {
+        "team": {
+          "id": 42,
+          "name": "Arsenal",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+        },
+        "league": {
+          "id": 39,
+          "name": "English Premier League",
+          "season": 2026
+        },
+        "pos": "Forward",
+        "apps": 12,
+        "goals": 4,
+        "assists": 1,
+        "shots": 19,
+        "sot": 9,
+        "yellow": 1,
+        "red": 0,
+        "saves": 0
+      }
+    ],
+    "season": 2026,
+    "source": "ESPN"
+  }
+}

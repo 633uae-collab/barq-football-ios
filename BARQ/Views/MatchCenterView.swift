@@ -72,7 +72,7 @@ struct MatchCenterView: View {
                                 }
                         }
                         MatchOverview(fixture: d.match, lineups: d.lineups).id(d.match.id)
-                    case .lineups: LineupSection(lineups: d.lineups)
+                    case .lineups: LineupSection(lineups: d.lineups, fixture: d.match)
                     case .stats: StatsSection(stats: d.statistics)
                     case .h2h: H2HSection(home: d.match.home.id, away: d.match.away.id)
                     case .predict: PredictionSection(fixtureId: d.match.id)
@@ -112,12 +112,13 @@ struct MatchCenterView: View {
         }
         .alert(msg ?? "", isPresented: Binding(get: { msg != nil }, set: { if !$0 { msg = nil } })) { Button("تم") {} }
         .barqDestinations()
+        .onFootballReconnect { if error != nil { Task { await load() } } }
         .task { await load() }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(refreshSeconds))
                 guard !Task.isCancelled else { return }
-                if let f = d?.match, f.isLive || replay || (f.status.short == "NS" && (-7200...7200).contains(Date().timeIntervalSince(f.kickoff))) {
+                if error == nil, let f = d?.match, f.isLive || replay || (f.status.short == "NS" && (-7200...7200).contains(Date().timeIntervalSince(f.kickoff))) {
                     await load()
                     if let detail = d, !replay { await LiveActivities.update(detail) }
                 }
@@ -150,7 +151,11 @@ struct MatchCenterView: View {
                 withTransaction(t) { scrollPos.scrollTo(y: y0 + (contentH - h0)) }
                 try? await Task.sleep(for: .milliseconds(300)); holdPosition = false; pendingY = nil
             }
-        } catch { if d == nil { self.error = error.localizedDescription } }
+        } catch {
+            guard !Task.isCancelled else { return }
+            if d == nil && !replay { d = await API.shared.saved(path, after: error) }
+            self.error = error.localizedDescription
+        }
     }
 }
 
@@ -430,6 +435,7 @@ struct TimelineSection: View {
 /// Lineup drawn on a native pitch using API-Football grid "row:col".
 struct LineupSection: View {
     let lineups: [Lineup]
+    let fixture: Fixture
     @State private var selectedTeam: Int?
     var body: some View {
         if let l = lineups.first(where: { $0.team.id == selectedTeam }) ?? lineups.first {
@@ -446,7 +452,7 @@ struct LineupSection: View {
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
                 }
-                Pitch(players: l.startXI.map(\.player), formation: l.formation)
+                Pitch(players: l.startXI.map(\.player), formation: l.formation, team: l.team, fixture: fixture)
                 if let coach = l.coach, let name = coach.name, !name.isEmpty {
                     GlassCard {
                         HStack(spacing: 12) {
@@ -483,6 +489,7 @@ struct LineupSection: View {
                                             positionLabel(position).font(.caption2).foregroundStyle(.secondary)
                                         }
                                     }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+                                    .playerLink(id: p.id, origin: PlayerOrigin(team: l.team, league: fixture.league, fixture: fixture.id, name: p.name, number: p.number, position: p.pos, photo: p.portraitURL, matchStats: p.matchStats))
                                     .accessibilityIdentifier("lineup-sub-\(p.id.map(String.init) ?? p.name)")
                                 }
                             }

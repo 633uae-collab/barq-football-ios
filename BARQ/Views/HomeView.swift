@@ -80,6 +80,7 @@ struct HomeView: View {
         .barqDestinations()
         .onAppear { visible = true }
         .onDisappear { visible = false }
+        .onFootballReconnect { if error != nil || scheduleError != nil { Task { await retryFeed() } } }
         // Live refresh loop: one stable task (no restarts that cancel in-flight loads); refreshes only while Home is visible and the app is active.
         .task {
             await LaunchGate.wait()
@@ -88,7 +89,7 @@ struct HomeView: View {
                 let hot = (today + overnight).contains { $0.isLive || HomeFeed.heroEligible($0, now: Date()) }
                 try? await Task.sleep(for: .seconds(error != nil ? 90 : (hot ? 60 : 180)))
                 if Task.isCancelled { break }
-                if visible && scenePhase == .active { await load() }
+                if visible && scenePhase == .active && error == nil { await load() }
             }
         }
         .task(id: ScheduleRequest(leagues: favorites.leagues, dayChecked: checkedCurrentDay,
@@ -256,8 +257,7 @@ struct HomeView: View {
     }
 
     private func loadMessage(_ error: Error) -> String {
-        if case APIError.dailyBudget = error { return error.localizedDescription }
-        return L.s("ما قدرنا نحمّل المباريات. تحقق من اتصالك وجرّب مرة ثانية.")
+        error.localizedDescription
     }
 
     func load() async {
@@ -315,6 +315,9 @@ struct HomeView: View {
         } catch is CancellationError {
             return
         } catch {
+            if !loaded, let saved: FixturesResponse = await API.shared.saved("/api/fixtures?date=\(day)", after: error) {
+                today = saved.fixtures; dayLoaded = day; loaded = true
+            }
             self.error = loadMessage(error)
         }
     }

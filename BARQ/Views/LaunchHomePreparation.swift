@@ -61,6 +61,7 @@ actor LaunchHomeCache {
     private let imageDisk = LaunchImageDiskCache(directory: FileManager.default
         .urls(for: .cachesDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("rider-images-v1", isDirectory: true))
+    func imageBytes(_ address: String) -> Data? { imageDisk.load(address) }
     func saveImage(_ data: Data, address: String) {
         try? imageDisk.save(data, for: address)
     }

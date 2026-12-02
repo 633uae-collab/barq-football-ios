@@ -50,9 +50,10 @@ struct AnalystInsightsView: View {
             await load()
             while !Task.isCancelled {
                 do { try await Task.sleep(for: .seconds(30)) } catch { break }
-                if scenePhase == .active { await load() }
+                if scenePhase == .active && error == nil { await load() }
             }
         }
+        .onFootballReconnect { if error != nil { Task { await load() } } }
         .refreshable { await load() }
     }
 
@@ -73,7 +74,7 @@ struct AnalystInsightsView: View {
     }
 
     func load() async {
-        do { feed = try await API.shared.get("/api/feed"); error = nil } catch { self.error = error.localizedDescription }
+        do { feed = try await API.shared.get("/api/feed"); error = nil } catch { if feed == nil { feed = await API.shared.saved("/api/feed", after: error) }; self.error = error.localizedDescription }
         if let t: FixturesResponse = try? await API.shared.get("/api/fixtures?date=\(Fmt.day(0))", maxAge: 60) {
             top = Array(MatchSort.byImportance(t.fixtures).prefix(8)); if compare == nil { compare = top.first }
         }

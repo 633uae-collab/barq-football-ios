@@ -3,6 +3,8 @@ import SwiftUI
 struct Pitch: View {
     let players: [LineupPlayer.P]
     let formation: String?
+    let team: TeamRef
+    let fixture: Fixture
     @ScaledMetric(relativeTo: .caption) private var rowHeight: CGFloat = 80
 
     private struct Spot {
@@ -80,6 +82,7 @@ struct Pitch: View {
             Text(verbatim: p.name).font(.caption2.weight(.semibold)).lineLimit(2)
                 .multilineTextAlignment(.center).minimumScaleFactor(0.85)
         }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+            .playerLink(id: p.id, origin: PlayerOrigin(team: team, league: fixture.league, fixture: fixture.id, name: p.name, number: p.number, position: p.pos, photo: p.portraitURL, matchStats: p.matchStats))
             .accessibilityIdentifier("lineup-player-\(p.id.map(String.init) ?? p.name)")
     }
 }

@@ -11,6 +11,11 @@ struct LeaguesView: View {
 
     var body: some View {
         List {
+            if let error {
+                if cat != nil { Text("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة").font(.footnote) }
+                Text(verbatim: error).font(.caption)
+                Button("إعادة المحاولة") { Task { await loadCatalog() } }
+            }
             if let c = cat {
                 let filtered = c.leagues.filter { query.isEmpty || $0.displayName.localizedCaseInsensitiveContains(query) || $0.name.localizedCaseInsensitiveContains(query) || ($0.countryAr ?? "").contains(query) }
                 let favs = store.favLeagues.compactMap { id in c.leagues.first { $0.id == id } }
@@ -27,9 +32,7 @@ struct LeaguesView: View {
                         Section { ForEach(ls) { row($0, featured: false) } } header: { Label(c.continents?[k] ?? k, systemImage: symbol(k)) }
                     }
                 }
-            } else if let e = error {
-                EmptyState(symbol: "wifi.exclamationmark", title: "تعذر التحميل", message: LocalizedStringKey(e))
-            } else { ProgressView() }
+            } else if error == nil { ProgressView() }
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
@@ -37,12 +40,19 @@ struct LeaguesView: View {
         .searchable(text: $query, prompt: "ابحث عن دوري")
         .navigationTitle("الدوريات")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(editFavs ? "تم" : "ترتيب", systemImage: editFavs ? "checkmark" : "arrow.up.arrow.down") { editFavs.toggle() } } }
-        .task {
-            do {
-                let response: CatalogResponse = try await API.shared.get("/api/catalog", maxAge: 3600)
-                store.rememberCompetitions(response.leagues)
-                cat = response
-            } catch { self.error = error.localizedDescription }
+        .task { await loadCatalog() }
+        .refreshable { await loadCatalog() }
+        .onFootballReconnect { if error != nil { Task { await loadCatalog() } } }
+    }
+    func loadCatalog() async {
+        do {
+            let response: CatalogResponse = try await API.shared.get("/api/catalog", maxAge: 3600)
+            store.rememberCompetitions(response.leagues)
+            cat = response; error = nil
+        } catch {
+            guard !Task.isCancelled else { return }
+            if cat == nil { cat = await API.shared.saved("/api/catalog", after: error) }
+            self.error = error.localizedDescription
         }
     }
 
@@ -110,7 +120,10 @@ struct LeagueCenterView: View {
 
                 Picker("القسم", selection: $tab) { ForEach(LCTab.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) } }.pickerStyle(.segmented)
                 if let seasonNote { Text(LocalizedStringKey(seasonNote)).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity, alignment: .leading) }
-                if let e = error { Text(e).font(.caption).foregroundStyle(.red) }
+                if let error {
+                    Text(verbatim: error).font(.caption).foregroundStyle(.secondary)
+                    Button("إعادة المحاولة") { Task { await load() } }.buttonStyle(.glass)
+                }
                 switch tab {
                 case .table: table
                 case .scorers: players(scorers, goals: true)
@@ -119,7 +132,7 @@ struct LeagueCenterView: View {
                     if let f = fixtures {
                         SectionHeader(title: "القادمة", symbol: "clock"); ForEach(f.next) { MatchRow(f: $0) }
                         SectionHeader(title: "النتائج", symbol: "flag.checkered"); ForEach(f.last) { MatchRow(f: $0) }
-                    } else { ProgressView() }
+                    } else if error == nil { ProgressView() }
                 }
             }.padding(.horizontal).padding(.bottom, 30)
         }
@@ -131,15 +144,13 @@ struct LeagueCenterView: View {
                 // ?season= is built by backend-addons/season.js. Until that helper is mounted on the host, a mismatched response is labeled instead of shown as the picked year.
                 Menu {
                     let cur = meta?.season ?? Calendar.current.component(.year, from: Date())
-                    ForEach((cur - 4)...cur, id: \.self) { y in Button("\(String(y))/\(String(y + 1))") { season = y } }
+                    ForEach((cur - 4)...cur, id: \.self) { y in Button("\(String(y))/\(String(y + 1))") { standings = nil; scorers = nil; assists = nil; fixtures = nil; season = y } }
                 } label: { Label(String(season ?? meta?.season ?? 0), systemImage: "calendar.badge.clock") }
             }
         }
-        .task(id: season) {
-            if season != nil { standings = nil; scorers = nil; assists = nil; fixtures = nil; error = nil; seasonNote = nil }
-            await load()
-            while standings == nil, error != nil, !Task.isCancelled { try? await Task.sleep(for: .seconds(5)); await load() }
-        }
+        .task(id: tab.rawValue + seasonQuery) { await load() }
+        .refreshable { await load() }
+        .onFootballReconnect { if error != nil { Task { await load() } } }
     }
 
     var table: some View {
@@ -157,8 +168,8 @@ struct LeagueCenterView: View {
                                     RemoteImage(url: r.team.logo, size: 22)
                                     Text(r.team.name).lineLimit(1)
                                     Spacer()
-                                    Text("\(r.all?.played ?? 0)").frame(width: 32)
-                                    Text("\(r.goalsDiff ?? 0)").frame(width: 36)
+                                    Text(verbatim: r.all?.played.map(String.init) ?? "—").frame(width: 32)
+                                    Text(verbatim: r.goalsDiff.map(String.init) ?? "—").frame(width: 36)
                                     Text("\(r.points)").bold().frame(width: 40)
                                 }.font(.subheadline.monospacedDigit()).padding(.vertical, 6)
                             }.buttonStyle(.plain)
@@ -166,7 +177,7 @@ struct LeagueCenterView: View {
                         }
                     }.padding().glassEffect(.regular, in: .rect(cornerRadius: 22))
                 }
-            } else { ProgressView() }
+            } else if error == nil { ProgressView() }
         }
     }
 
@@ -181,23 +192,55 @@ struct LeagueCenterView: View {
                             RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 40, circle: true)
                             VStack(alignment: .leading) { Text(p.name).font(.subheadline.bold()); Text(p.team?.name ?? "").font(.caption).foregroundStyle(.secondary) }
                             Spacer()
-                            Text("\(goals ? (p.goals ?? 0) : (p.assists ?? 0))").font(.title3.bold()).monospacedDigit()
+                            Text(verbatim: (goals ? p.goals : p.assists).map(String.init) ?? "—").font(.title3.bold()).monospacedDigit()
                         }.padding(10).glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
                     }.buttonStyle(.plain)
                 }
-            } else { ProgressView() }
+            } else if error == nil { ProgressView() }
         }
     }
 
     func load() async {
+        let selected = tab
+        let suffix = seasonQuery
+        let endpoint: String
+        switch selected {
+        case .table: endpoint = "standings"
+        case .scorers: endpoint = "topscorers"
+        case .assists: endpoint = "topassists"
+        case .fixtures: endpoint = "league"
+        }
+        let path = "/api/\(endpoint)/\(leagueId)\(suffix)"
+        error = nil; seasonNote = nil
         do {
-            async let a: StandingsResponse = API.shared.get("/api/standings/\(leagueId)\(seasonQuery)", maxAge: 300)
-            async let b: TopPlayersResponse? = try? API.shared.get("/api/topscorers/\(leagueId)\(seasonQuery)", maxAge: 3600)
-            async let c: TopPlayersResponse? = try? API.shared.get("/api/topassists/\(leagueId)\(seasonQuery)", maxAge: 3600)
-            async let d: LeagueFixtures? = try? API.shared.get("/api/league/\(leagueId)\(seasonQuery)", maxAge: 300)
-            let (s, sc, asx, fx) = try await (a, b, c, d)
-            standings = s; scorers = sc; assists = asx; fixtures = fx; error = nil
-            seasonNote = SeasonNote.text(requested: season, returned: s.league?.season)
-        } catch { self.error = error.localizedDescription }
+            switch selected {
+            case .table:
+                let page: StandingsResponse = try await API.shared.get(path, maxAge: 300)
+                try Task.checkCancellation()
+                standings = page; seasonNote = SeasonNote.text(requested: season, returned: page.league?.season)
+            case .fixtures:
+                let page: LeagueFixtures = try await API.shared.get(path, maxAge: 300)
+                try Task.checkCancellation()
+                fixtures = page; seasonNote = SeasonNote.text(requested: season, returned: page.league?.season)
+            case .scorers, .assists:
+                let page: TopPlayersResponse = try await API.shared.get(path, maxAge: 3600)
+                try Task.checkCancellation()
+                if selected == .scorers { scorers = page } else { assists = page }
+            }
+        } catch {
+            guard !Task.isCancelled, selected == tab, suffix == seasonQuery else { return }
+            let cached: Bool
+            switch selected {
+            case .table:
+                if standings == nil { standings = await API.shared.saved(path, after: error) }; cached = standings != nil
+            case .fixtures:
+                if fixtures == nil { fixtures = await API.shared.saved(path, after: error) }; cached = fixtures != nil
+            case .scorers:
+                if scorers == nil { scorers = await API.shared.saved(path, after: error) }; cached = scorers != nil
+            case .assists:
+                if assists == nil { assists = await API.shared.saved(path, after: error) }; cached = assists != nil
+            }
+            self.error = (cached ? L.s("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة") + " · " : "") + error.localizedDescription
+        }
     }
 }

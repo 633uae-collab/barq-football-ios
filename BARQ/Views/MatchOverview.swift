@@ -12,7 +12,7 @@ struct MatchKickoff: View {
                         let n = max(0, Int(ceil(f.kickoff.timeIntervalSince(tick.date))))
                         VStack(spacing: 3) {
                             Text(Fmt.dayString(tick.date) == Fmt.dayString(f.kickoff) ? "اليوم" : "غداً")
-                                .font(.caption.weight(.medium))
+                                .font(.caption2).foregroundStyle(.secondary)
                             Text(verbatim: String(format: "%02d:%02d:%02d", n / 3600, n / 60 % 60, n % 60))
                                 .font(.system(.title2, design: .rounded, weight: .bold).monospacedDigit())
                                 .environment(\.layoutDirection, .leftToRight)
@@ -24,7 +24,8 @@ struct MatchKickoff: View {
                 } else {
                     Text(Fmt.dateLabel(f.kickoff)).font(.caption).foregroundStyle(.secondary)
                 }
-                Text(verbatim: Fmt.time(f.kickoff)).font(.subheadline.weight(.medium).monospacedDigit())
+                Text(verbatim: Fmt.time(f.kickoff)).font(.caption2.monospacedDigit())
+                    .foregroundStyle(.secondary)
                     .accessibilityIdentifier("match-kickoff-time")
             }
         }

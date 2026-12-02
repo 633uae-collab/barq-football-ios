@@ -156,7 +156,7 @@ struct MatchEvent: Codable, Hashable {
     var comments: String?
 }
 struct LineupPlayer: Codable, Hashable {
-    struct P: Codable, Hashable { var id: Int?; var name: String; var number: Int?; var pos: String?; var grid: String?; var photo: String? }
+    struct P: Codable, Hashable { var id: Int?; var name: String; var number: Int?; var pos: String?; var grid: String?; var photo: String?; var matchStats: PlayerMetrics? }
     var player: P
 }
 extension LineupPlayer.P {
@@ -253,26 +253,28 @@ struct TeamResponse: Codable {
 struct PlayerInfo: Codable, Hashable {
     var id: Int; var name: String; var firstname: String?; var lastname: String?; var age: Int?
     var nationality: String?; var height: String?; var weight: String?; var photo: String?
+    var foot: String?; var number: Int?; var position: String?; var team: TeamRef?; var sourceId: Int?
+}
+struct PlayerMetrics: Codable, Hashable {
+    var minutes: Int?; var goals: Int?; var assists: Int?; var shots: Int?; var sot: Int?
+    var saves: Int?; var tackles: Int?; var keyPasses: Int?; var rating: String?
 }
 struct PlayerSeasonStat: Codable, Hashable {
-    var team: LooseRef; var league: LooseRef
+    var team: LooseRef?; var league: LooseRef?
     var apps: Int?; var minutes: Int?; var rating: String?; var pos: String?
-    var goals: Int; var assists: Int; var shots: Int; var sot: Int; var passes: Int; var keyPasses: Int
-    var dribbles: Int; var tackles: Int; var yellow: Int; var red: Int
-    enum CodingKeys: String, CodingKey { case team, league, apps, minutes, rating, pos, goals, assists, shots, sot, passes, keyPasses, dribbles, tackles, yellow, red }
-    init(from d: Decoder) throws {
-        let c = try d.container(keyedBy: CodingKeys.self)
-        func n(_ k: CodingKeys) -> Int { (try? c.decodeIfPresent(Int.self, forKey: k)) ?? 0 }
-        team = (try? c.decode(LooseRef.self, forKey: .team)) ?? LooseRef()
-        league = (try? c.decode(LooseRef.self, forKey: .league)) ?? LooseRef()
-        apps = try? c.decodeIfPresent(Int.self, forKey: .apps); minutes = try? c.decodeIfPresent(Int.self, forKey: .minutes)
-        rating = try? c.decodeIfPresent(String.self, forKey: .rating); pos = try? c.decodeIfPresent(String.self, forKey: .pos)
-        goals = n(.goals); assists = n(.assists); shots = n(.shots); sot = n(.sot); passes = n(.passes); keyPasses = n(.keyPasses)
-        dribbles = n(.dribbles); tackles = n(.tackles); yellow = n(.yellow); red = n(.red)
-    }
+    var goals: Int?; var assists: Int?; var shots: Int?; var sot: Int?; var passes: Int?; var keyPasses: Int?
+    var dribbles: Int?; var tackles: Int?; var yellow: Int?; var red: Int?; var saves: Int?
 }
-struct PlayerResponse: Codable { var player: PlayerInfo?; var stats: [PlayerSeasonStat]? }
-
+struct PlayerResponse: Codable { var player: PlayerInfo?; var stats: [PlayerSeasonStat]?; var season: Int? }
+struct PlayerAppearance: Codable, Identifiable {
+    var id: Int; var date: String; var opponent: String; var league: String?
+    var minutes: Int?; var goals: Int?; var assists: Int?; var rating: String?
+}
+struct PlayerAppearances: Codable { var matches: [PlayerAppearance] }
+struct PlayerOrigin: Hashable {
+    var team: TeamRef?; var league: LeagueRef?; var fixture: Int?
+    var name: String; var number: Int?; var position: String?; var photo: String?; var matchStats: PlayerMetrics?
+}
 // MARK: Search
 struct SearchResponse: Codable {
     struct L: Codable, Hashable, Identifiable { var id: Int; var name: String; var en: String?; var logo: String? }
