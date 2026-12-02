@@ -7,6 +7,7 @@ const { rosterPortrait } = require('./roster-portraits');
 const TZ = 'Asia/Dubai';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
 const pathFor = (path, query) => path + '?' + new URLSearchParams(query);
+const scheduleFallbackErrors = new Set(['PLAN_LIMIT', 'LOCAL_REQUEST_BUDGET', 'API_AUTH_FAILED']);
 const id = value => {
   if (!/^[1-9]\d{0,9}$/.test(String(value))) throw new ServiceError('INVALID_ID', 400);
   return Number(value);
@@ -126,7 +127,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     try {
       detail = await matchDetail(fixture);
     } catch (err) {
-      if (!schedules || !(fixture >= OFFSET || ['PLAN_LIMIT','LOCAL_REQUEST_BUDGET'].includes(err.code))) throw err;
+      if (!schedules || !(fixture >= OFFSET || scheduleFallbackErrors.has(err.code))) throw err;
       detail = await schedules.match(fixture, today());
     }
     if (detail.match.id !== fixture || detail.match.status.short !== 'NS' || detail.match.ts * 1000 <= Date.now())
@@ -306,7 +307,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   if (analyst) require('./groq').mountGroq(app, { analyst, provider });
   app.use((_req, res) => res.status(404).json({ error: 'NOT_FOUND' }));
   if (schedules) app.use(async (err, req, res, next) => {
-    if (req.method !== 'GET' || !['PLAN_LIMIT', 'LOCAL_REQUEST_BUDGET'].includes(err.code)) return next(err);
+    if (req.method !== 'GET' || !scheduleFallbackErrors.has(err.code)) return next(err);
     try {
       if (req.route?.path === '/api/fixtures') return res.json(await schedules.fixtures(date(req.query.date || today())));
       const route = /^\/api\/(match|team|league)\/([1-9]\d{0,9})\/?$/.exec(req.path);

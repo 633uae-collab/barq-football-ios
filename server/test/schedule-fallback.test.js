@@ -59,7 +59,12 @@ test('quota fallback restores the actual club and match routes and leaves succes
   assert.equal(primaryCalls, before);
   const count = externalCalls;
   assert.equal((await (await api('fixtures?date=2026-12-01')).json()).fetchedAt, 1);
-  mode = 'auth'; assert.equal((await api('team/42')).status, 503); assert.equal(externalCalls, count);
+  mode = 'auth';
+  assert.equal((await (await api('team/42')).json()).team.id, 42);
+  assert.equal((await (await api('match/1557489')).json()).match.id, 1557489);
+  assert.equal(externalCalls, count);
+  // If neither provider knows the fixture, preserve the actionable upstream error.
+  assert.equal((await (await api('match/22')).json()).error, 'API_AUTH_FAILED');
 });
 test('quota cooldown is shared across paths, honours positive cache, and retries the primary', async () => {
   let now = 0, calls = 0;
