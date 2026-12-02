@@ -122,47 +122,60 @@ final class HomeLayoutUITests: XCTestCase {
         XCTAssertTrue(away.label.contains("Gabriel Magalhães"), away.label)
     }
 
-    func testProviderBackedScreensOnIPhone() throws {
+    private func liveApp(_ page: String, id: Int? = nil, query: String? = nil) throws -> XCUIApplication {
         try XCTSkipUnless(ProcessInfo.processInfo.environment["FOTIQ_VERIFY_SERVICE"] == "1")
         continueAfterFailure = false
         let app = XCUIApplication.fotiq()
-        func open(_ page: String, id: Int = 0, query: String = "") {
-            app.terminate()
-            app.launchArguments = ["-screen", page, "-id", String(id), "-q", query, "-lang", "ar",
-                                   "-apiOverride", "https://barq-football-ios.onrender.com"]
-            app.launch()
-        }
-        func present(_ element: XCUIElement, _ message: String) {
-            XCTAssertTrue(element.waitForExistence(timeout: 55), message)
-        }
-        func digitRows() -> XCUIElement {
-            app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "match-row-")).firstMatch
-        }
-        open("home")
-        let state = app.scrollViews["home-scroll"]
+        app.launchArguments = ["-screen", page, "-lang", "ar", "-apiOverride", "https://barq-football-ios.onrender.com"]
+        if let id { app.launchArguments += ["-id", String(id)] }
+        if let query { app.launchArguments += ["-q", query] }
+        app.launch()
+        return app
+    }
+
+    func testProviderBackedHomeAndMatches() throws {
+        let home = try liveApp("home")
+        let state = home.scrollViews["home-scroll"]
         let loaded = NSPredicate(format: "value == %@", "جدول المباريات")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: loaded, object: state)], timeout: 55), .completed)
-        open("matches")
-        present(digitRows(), "Live schedule")
-        open("match", id: 4401879221)
+        home.terminate()
+        let matches = try liveApp("matches")
+        let row = matches.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", "match-row-")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 55), matches.debugDescription)
+    }
+
+    func testProviderBackedLineupAndGoalkeeper() throws {
+        let app = try liveApp("match", id: 4_401_879_221)
         let lineups = app.buttons["match-tab-lineups"]
-        present(lineups, "Published match")
+        XCTAssertTrue(lineups.waitForExistence(timeout: 55), app.debugDescription)
         lineups.tap()
-        present(app.descendants(matching: .any)["lineup-player-4000307069"].firstMatch, "Confirmed goalkeeper")
-        open("club", id: 42)
-        present(app.staticTexts["Arsenal"].firstMatch, "Club identity")
-        open("league", id: 39)
-        present(app.staticTexts["English Premier League"].firstMatch, "Competition standings")
-        open("search", query: "Havertz")
-        let result = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Kai Havertz")).firstMatch
-        present(result, "Search returned a real player")
-        result.tap()
-        present(app.staticTexts["player-profile-name"], "Player profile")
-        XCTAssertEqual(app.staticTexts["player-profile-name"].label, "Kai Havertz")
-        present(app.staticTexts["إحصائيات الموسم"], "Season data")
-        open("ai")
+        XCTAssertTrue(app.descendants(matching: .any)["lineup-player-4000307069"].firstMatch.waitForExistence(timeout: 20), app.debugDescription)
+    }
+
+    func testProviderBackedClubAndLeague() throws {
+        let club = try liveApp("club", id: 42)
+        XCTAssertTrue(club.staticTexts["Arsenal"].firstMatch.waitForExistence(timeout: 55), club.debugDescription)
+        club.terminate()
+        let league = try liveApp("league", id: 39)
+        let row = league.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Arsenal")).firstMatch
+        XCTAssertTrue(row.waitForExistence(timeout: 55), league.debugDescription)
+    }
+
+    func testProviderBackedPlayerFromSearch() throws {
+        let app = try liveApp("search", query: "Havertz")
+        let player = app.buttons.matching(NSPredicate(format: "label CONTAINS[c] %@", "Kai Havertz")).firstMatch
+        XCTAssertTrue(player.waitForExistence(timeout: 55), app.debugDescription)
+        player.tap()
+        let name = app.staticTexts["player-profile-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 55), app.debugDescription)
+        XCTAssertEqual(name.label, "Kai Havertz")
+        XCTAssertTrue(app.staticTexts["إحصائيات الموسم"].exists)
+    }
+
+    func testProviderBackedAnalystWelcome() throws {
+        let app = try liveApp("ai")
         let welcome = app.staticTexts["analyst-welcome"]
-        present(welcome, "Analyst chat")
+        XCTAssertTrue(welcome.waitForExistence(timeout: 55), app.debugDescription)
         let fetched = NSPredicate(format: "value != nil AND value != %@", "")
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: fetched, object: welcome)], timeout: 55), .completed)
     }

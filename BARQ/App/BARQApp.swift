@@ -136,7 +136,13 @@ struct ScreenRouter: View {
             RootView()
         }
     }
-    var id: Int { d.integer(forKey: "id") }
+    var id: Int {
+        // Secondary fixture and player identifiers exceed the 32-bit defaults conversion.
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.lastIndex(of: "-id"), arguments.indices.contains(index + 1),
+           let identifier = Int(arguments[index + 1]) { return identifier }
+        return d.string(forKey: "id").flatMap(Int.init) ?? d.integer(forKey: "id")
+    }
 
     @ViewBuilder func harness(_ s: String) -> some View {
         switch s {
