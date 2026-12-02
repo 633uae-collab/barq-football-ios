@@ -2,6 +2,7 @@
 
 const { ServiceError } = require('./provider');
 const profiles = require('./player-profile');
+const { assignClips, crossProviderClips } = require('./event-clips');
 const {portraitIndex, officialPlayer, officialPhoto} = require('./premier-portraits');
 const identities = require('./schedule-identities.json');
 const OFFSET = 4_000_000_000;
@@ -108,7 +109,7 @@ function lineupGrid(starters, formation) {
   }
   return rows;
 }
-function details(body, expected) {
+function details(body, expected, now) {
   const m = fixture(body.header);
   if (!m || (m.id !== expected && !(expected >= OFFSET && Number(body.header?.id) === expected - OFFSET))) throw unavailable();
   m.id = expected;
@@ -117,13 +118,13 @@ function details(body, expected) {
   const broadcasts = body.header?.competitions?.[0]?.broadcasts || [];
   m.broadcast = [...new Set(broadcasts.flatMap(b => b.names || [b.media?.shortName]).filter(Boolean))].join(' · ') || undefined;
   const ref = raw => [m.home, m.away].find(t => t.id === (identities.teams[raw?.id] || OFFSET + Number(raw?.id)));
-  const events = [];
+  const entries = [];
   for (const e of body.keyEvents || []) {
     const type=e.type?.type || '', label=e.type?.text || '';
     const description=[type,label,e.shortText].filter(Boolean).join(' ').toLowerCase();
     const penalty=/penalty/.test(description) || /converts? the penalty|from the penalty spot/i.test(e.text || '');
     const missed=penalty && /miss|saved|woodwork|off target/.test(description) && !e.scoringPlay;
-    const kind=e.scoringPlay || missed ? 'Goal' : /card/.test(type) ? 'Card' : /substitution/.test(type) ? 'subst' : null;
+    const kind=e.scoringPlay || missed ? 'Goal' : /var[-_ ]|video[-_ ]review/i.test(type) ? 'Var' : /card/.test(type) ? 'Card' : /substitution/.test(type) ? 'subst' : null;
     const side=ref(e.team),clock=/^(\d+)'?(?:\+(\d+))?/.exec(e.clock?.displayValue || '');
     if(!kind || !side || !clock) continue;
     const persons=(e.participants || []).map(p=>p.athlete).map(p=>p?.displayName ? {name:p.displayName,id:externalId(p.id)?OFFSET+Number(p.id):undefined}:undefined);
@@ -131,8 +132,11 @@ function details(body, expected) {
     const simplify=s=>String(s || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
     const assist=persons[1] && (kind==='subst' || (kind==='Goal' && !penalty && confirmed && simplify(confirmed).startsWith(simplify(persons[1].name)))) ? persons[1]:undefined;
     const detail=missed?'Missed Penalty':kind==='Goal' && penalty?'Penalty':label;
-    events.push({type:kind,detail,team:side,time:{elapsed:+clock[1],extra:clock[2]?+clock[2]:undefined},player:persons[0],assist});
+    const event = {type:kind,detail,team:side,time:{elapsed:+clock[1],extra:clock[2]?+clock[2]:undefined},player:persons[0],assist};
+    entries.push({play:e,event});
   }
+  assignClips(entries,body.videos,now);
+  const events = entries.map(entry => entry.event);
   const lineups = [];
   for (const r of body.rosters || []) {
     const side = ref(r.team), players = (r.roster || []).filter(p => p.athlete?.displayName);
@@ -374,11 +378,27 @@ class ScheduleFallback {
       return { league: { id: leagueId, name: league.name, season }, groups, ...this.meta() };
     });
   }
+  async primaryClips(match, events) {
+    const league = leagueById.get(match.league.id);
+    if (!league || !events.length) return [];
+    const key = ['clip-game',match.id,match.ts,match.home.id,match.away.id].join('/');
+    const external = await this.cached(key, 300000, async () => {
+      const day = new Date(match.ts * 1000).toISOString().slice(0,10);
+      const {matches} = await this.board(league.slug, day);
+      const candidates = matches.filter(other => other.league.id === match.league.id && other.ts === match.ts &&
+        other.home.id === match.home.id && other.away.id === match.away.id);
+      return candidates.length === 1 ? candidates[0].id : null;
+    });
+    if (!external) return [];
+    const other = await this.match(external);
+    if (other.match.ts !== match.ts || other.match.home.id !== match.home.id || other.match.away.id !== match.away.id) return [];
+    return crossProviderClips(events,other.events);
+  }
   async match(id) {
     const external = knownMatches.find(k => k.id === id)?.external || externalId(id - OFFSET);
     if (!external) throw unavailable();
     return this.cached('match/' + id, 30000, async () => {
-      const summary = details(await this.read('all/summary?event=' + external), id);
+      const summary = details(await this.read('all/summary?event=' + external), id, this.now());
       const photos = await this.portraits(summary.match.league.id, summary.match.league.season);
       for (const side of summary.lineups) for (const {player} of [...side.startXI, ...side.substitutes]) {
         player.photo ||= officialPhoto(photos, side.team.name, player.name);

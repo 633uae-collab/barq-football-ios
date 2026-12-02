@@ -124,6 +124,12 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   app.get('/api/match/:id', async (req, res) => {
     res.json(await matchDetail(id(req.params.id)));
   });
+  app.get('/api/match/:id/clips', async (req, res) => {
+    const fixture = id(req.params.id);
+    if (!schedules?.primaryClips || fixture >= OFFSET) return res.json({fixture, events:[]});
+    const detail = await matchDetail(fixture);
+    res.json({fixture, events:await schedules.primaryClips(detail.match, detail.events)});
+  });
   app.get('/api/match/:id/votes', (req, res) => {
     const fixture = id(req.params.id);
     const counts = { home: 0, draw: 0, away: 0 };
