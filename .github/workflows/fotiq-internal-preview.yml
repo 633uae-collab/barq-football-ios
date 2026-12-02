@@ -1,4 +1,4 @@
-name: FOTIQ internal TestFlight 1.0.0 (135.9)
+name: FOTIQ internal TestFlight 1.0.0 (135.10)
 on:
   push:
     branches: [codex/fotiq-home-135-4]
@@ -34,13 +34,13 @@ jobs:
       - name: Verify the exact source of the completed iPhone regression suite
         run: |
           set -eu
-          git diff --exit-code 7038b7597b414621ec2d5d6550d8d3f598354ed3 HEAD -- . ':!.github/workflows/fotiq-internal-preview.yml' ':!ci/internal-preview.mjs'
+          git diff --exit-code 7a1122a51ffab1e65d6117c3009170f28e561670 HEAD -- . ':!.github/workflows/fotiq-internal-preview.yml' ':!ci/internal-preview.mjs'
       - name: Require successful execution on the iPhone 17 Pro
         uses: actions/github-script@v7
         with:
           script: |
-            const { data } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: 46735440908 })
-            if (data.head_sha !== '7038b7597b414621ec2d5d6550d8d3f598354ed3' || data.path !== '.github/workflows/fotiq-1354-verification.yml' || data.conclusion !== 'success') {
+            const { data } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: 46929734757 })
+            if (data.head_sha !== '7a1122a51ffab1e65d6117c3009170f28e561670' || data.path !== '.github/workflows/fotiq-1354-verification.yml' || data.conclusion !== 'success') {
               throw new Error('The full simulator suite must pass for this release source')
             }
   internal:
@@ -48,7 +48,7 @@ jobs:
       contents: read
       actions: read
     concurrency:
-      group: fotiq-internal-upload-135-9
+      group: fotiq-internal-upload-135-10
       cancel-in-progress: false
     needs: [verify, access]
     if: github.repository == '633uae-collab/barq-football-ios' && github.event.repository.private == false && github.ref == 'refs/heads/codex/fotiq-home-135-4'
@@ -72,14 +72,14 @@ jobs:
           dir="$RUNNER_TEMP/fotiq-signing"
           mkdir "$dir"
           openssl genrsa -out "$dir/signing.pem" 2048
-          openssl req -new -key "$dir/signing.pem" -subj '/CN=FOTIQ Internal 135.9' -out "$dir/FOTIQ-135-9.certSigningRequest"
+          openssl req -new -key "$dir/signing.pem" -subj '/CN=FOTIQ Internal 135.10' -out "$dir/FOTIQ-135-10.certSigningRequest"
           openssl pkey -in "$dir/signing.pem" -pubout -outform DER -out "$dir/public.der"
       - name: Provide only the public signing request for the Account Holder
         if: steps.check.outputs.upload == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: public-certificate-request
-          path: ${{ runner.temp }}/fotiq-signing/FOTIQ-135-9.certSigningRequest
+          path: ${{ runner.temp }}/fotiq-signing/FOTIQ-135-10.certSigningRequest
           retention-days: 1
           if-no-files-found: error
       - name: Match the issued distribution certificate and both App Store profiles
@@ -108,7 +108,7 @@ jobs:
           for bundle, suffix in [('ae.barq.football', 'App'), ('ae.barq.football.widgets', 'Widgets')]:
               anchor = '        PRODUCT_BUNDLE_IDENTIFIER: ' + bundle + '\n'
               assert s.count(anchor) == 1
-              s = s.replace(anchor, anchor + '        PROVISIONING_PROFILE_SPECIFIER: "FOTIQ Internal 135.9 ' + suffix + '"\n')
+              s = s.replace(anchor, anchor + '        PROVISIONING_PROFILE_SPECIFIER: "FOTIQ Internal 135.10 ' + suffix + '"\n')
           p.write_text(s.replace('CODE_SIGN_STYLE: Automatic', 'CODE_SIGN_STYLE: Manual'))
           PYPROJECT
           "$generator" generate
@@ -153,15 +153,15 @@ jobs:
           done
           /usr/libexec/PlistBuddy -c 'Set :signingStyle manual' "$opts"
           /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles dict' "$opts"
-          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football string FOTIQ Internal 135.9 App' "$opts"
-          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football.widgets string FOTIQ Internal 135.9 Widgets' "$opts"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football string FOTIQ Internal 135.10 App' "$opts"
+          /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football.widgets string FOTIQ Internal 135.10 Widgets' "$opts"
           fingerprint=$(openssl x509 -in "$dir/apple.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
           test "${#fingerprint}" = 40
           /usr/libexec/PlistBuddy -c "Add :signingCertificate string $fingerprint" "$opts"
           archive="$RUNNER_TEMP/FOTIQ.xcarchive"
           xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -configuration Release -destination 'generic/platform=iOS' \
             -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
-            FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.9 > "$RUNNER_TEMP/archive.log" 2>&1 || {
+            FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.10 > "$RUNNER_TEMP/archive.log" 2>&1 || {
             grep -Ei 'error:|requires.*profile|failed to' "$RUNNER_TEMP/archive.log" | tail -15; exit 1;
           }
           app="$archive/Products/Applications/BARQ.app"
@@ -170,10 +170,10 @@ jobs:
             bundle="$1"
             test "$(plutil -extract CFBundleIdentifier raw "$bundle/Info.plist")" = "$2"
             test "$(plutil -extract CFBundleShortVersionString raw "$bundle/Info.plist")" = "1.0.0"
-            test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "135.9"
+            test "$(plutil -extract CFBundleVersion raw "$bundle/Info.plist")" = "135.10"
             executable=$(plutil -extract CFBundleExecutable raw "$bundle/Info.plist")
             lipo "$bundle/$executable" -verify_arch arm64
-            printf '%s\n' "Verified $2 for iPhone: 1.0.0 (135.9), arm64"
+            printf '%s\n' "Verified $2 for iPhone: 1.0.0 (135.10), arm64"
           }
           verify_bundle "$app" ae.barq.football
           verify_bundle "$widget" ae.barq.football.widgets
