@@ -49,6 +49,16 @@ class Handler(BaseHTTPRequestHandler):
             body = dict(by_id[1557453])
             body.update(events=[], statistics=[], match=dict(body["match"], ts=int(kickoff.timestamp()),
                 date=kickoff.isoformat(), status={"short": "NS"}, goals={"home": None, "away": None}))
+        elif url.path.startswith("/story/api/match-leaders/"):
+            team_id = url.path.rsplit("/", 1)[-1]
+            # Captured responses from the beta service for the two clubs in this replay.
+            leaders = json.loads((root / "real-match-leaders-1557453.json").read_text())
+            query = parse_qs(url.query)
+            body = leaders.get(team_id)
+            if (not body or query.get("league") != [str(body["league"])]
+                    or query.get("season") != [str(body["season"])]):
+                self.send_error(404)
+                return
         elif url.path.endswith("/votes"):
             body = {"counts": {"home": 0, "draw": 0, "away": 0}, "sessionOnly": False}
         elif url.path.startswith("/story/api/h2h/"):

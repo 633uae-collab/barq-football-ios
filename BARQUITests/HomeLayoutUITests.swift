@@ -59,6 +59,15 @@ final class HomeLayoutUITests: XCTestCase {
         pitch.lifetime = .keepAlways
         add(pitch)
 
+        let coach = app.staticTexts["lineup-coach-name"]
+        if !coach.isHittable { app.swipeUp(velocity: .slow) }
+        XCTAssertEqual(coach.label, "Mikel Arteta")
+        XCTAssertTrue(players["lineup-sub-47315"].firstMatch.waitForExistence(timeout: 8))
+        let bench = XCTAttachment(screenshot: app.screenshot())
+        bench.name = "FOTIQ substitutes and coach"
+        bench.lifetime = .keepAlways
+        add(bench)
+
         app.terminate()
         app.launchArguments = ["-screen", "match", "-id", "1490586", "-lang", "ar",
                                "-apiOverride", "https://127.0.0.1:8443"]
@@ -67,6 +76,33 @@ final class HomeLayoutUITests: XCTestCase {
         XCTAssertTrue(events.waitForExistence(timeout: 35))
         XCTAssertTrue(events.isSelected)
         XCTAssertTrue(events.label.contains("الأحداث"))
+    }
+
+    func testKeyPlayersShowSeasonStatsForBothClubsInAllThreeRoles() {
+        let app = openPickerScreen("match", language: "ar")
+        let home = app.staticTexts["match-leader-40"]
+        let away = app.staticTexts["match-leader-42"]
+        XCTAssertTrue(home.waitForExistence(timeout: 35))
+        let card = app.descendants(matching: .any)["match-leaders-card"].firstMatch
+        let height = app.frame.height
+        let distance = max(0, min(height * 0.5, card.frame.midY - app.frame.midY))
+        if distance > 10 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+                .press(forDuration: 0.12, thenDragTo: app.coordinate(withNormalizedOffset:
+                    CGVector(dx: 0.5, dy: 0.75 - distance / height)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        }
+        XCTAssertEqual(home.label, "Alexander Isak")
+        XCTAssertEqual(away.label, "Kai Havertz")
+        let shot = XCTAttachment(screenshot: card.screenshot())
+        shot.name = "FOTIQ verified comparison"
+        shot.lifetime = .keepAlways
+        add(shot)
+        app.segmentedControls.buttons["الوسط"].tap()
+        XCTAssertEqual(home.label, "Florian Wirtz")
+        XCTAssertEqual(away.label, "Declan Rice")
+        app.segmentedControls.buttons["الدفاع"].tap()
+        XCTAssertEqual(home.label, "Virgil van Dijk")
+        XCTAssertEqual(away.label, "Gabriel Magalhães")
     }
 
     func testNotificationFiltersScrubInEnglish() {

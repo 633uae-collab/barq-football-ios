@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "المدرب": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Head coach"}}}},
+    "تحميل إحصاءات اللاعبين": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Loading player statistics"}}}},
+    "لم ينشر المصدر إحصاءات لهذا المركز": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"The source has no statistics for this position"}}}},
     "التفاصيل": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Details"}}}},
     "من سيفوز؟": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Who will win?"}}}},
     "تعذّر تحديث التصويت · إعادة المحاولة": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Poll unavailable · Retry"}}}},

@@ -64,9 +64,8 @@ struct Pitch: View {
     }
 
     private func portrait(_ p: LineupPlayer.P, size: CGFloat) -> some View {
-        let url = p.photo ?? p.id.flatMap { (1..<4_000_000_000).contains($0) ? "https://media.api-sports.io/football/players/\($0).png" : nil }
         return VStack(spacing: 3) {
-            RemoteImage(url: url, fallback: "person.fill", size: size, circle: true)
+            RemoteImage(url: p.portraitURL, fallback: "person.fill", size: size, circle: true)
                 .background(.white.opacity(0.15), in: Circle())
                 .overlay { Circle().strokeBorder(.white.opacity(0.66), lineWidth: 1) }
                 .overlay(alignment: .topLeading) {

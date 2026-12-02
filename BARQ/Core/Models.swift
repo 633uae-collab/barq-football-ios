@@ -145,7 +145,7 @@ struct MetaResponse: Codable { var usedToday: Int; var cap: Int; var today: Stri
 
 // MARK: Match center
 struct EventTime: Codable, Hashable { var elapsed: Int?; var extra: Int? }
-struct NamedRef: Codable, Hashable { var id: Int?; var name: String? }
+struct NamedRef: Codable, Hashable { var id: Int?; var name: String?; var photo: String? }
 struct MatchEvent: Codable, Hashable {
     var time: EventTime
     var team: TeamRef
@@ -158,6 +158,11 @@ struct MatchEvent: Codable, Hashable {
 struct LineupPlayer: Codable, Hashable {
     struct P: Codable, Hashable { var id: Int?; var name: String; var number: Int?; var pos: String?; var grid: String?; var photo: String? }
     var player: P
+}
+extension LineupPlayer.P {
+    var portraitURL: String? {
+        photo ?? id.flatMap { (1..<4_000_000_000).contains($0) ? "https://media.api-sports.io/football/players/\($0).png" : nil }
+    }
 }
 struct Lineup: Codable, Hashable {
     var status: String?

@@ -112,50 +112,13 @@ struct MatchVoteCard: View {
     }
 }
 
-private struct MatchLeader: Decodable {
-    let name: String
-    let photo: String?
-    let rating: Double?
-    let goals: Int?
-    let assists: Int?
-    let apps: Int?
-}
-private struct ClubLeaders: Decodable {
-    let team: Int
-    let league: Int
-    let season: Int
-    let leaders: [String: MatchLeader]
-}
-
 struct MatchOverview: View {
     let fixture: Fixture
-    @State private var role = "attack"
-    @State private var home: ClubLeaders?
-    @State private var away: ClubLeaders?
+    let lineups: [Lineup]
     @State private var table: StandingsResponse?
     var body: some View {
         VStack(spacing: 14) {
-            GlassCard {
-                VStack(spacing: 12) {
-                    SectionHeader(title: "أهم اللاعبين", symbol: "person.2")
-                    Picker("المركز", selection: $role) {
-                        Text("الهجوم").tag("attack")
-                        Text("الوسط").tag("midfield")
-                        Text("الدفاع").tag("defence")
-                    }.pickerStyle(.segmented)
-                    let left = home?.leaders[role], right = away?.leaders[role]
-                    HStack(alignment: .top, spacing: 8) {
-                        player(left, team: fixture.home)
-                        player(right, team: fixture.away)
-                    }
-                    if left != nil || right != nil {
-                        Divider()
-                        metric("الأهداف", left?.goals, right?.goals)
-                        metric("الصناعة", left?.assists, right?.assists)
-                        metric("المشاركات", left?.apps, right?.apps)
-                    }
-                }
-            }
+            MatchLeadersCard(fixture: fixture, lineups: lineups)
             GlassCard {
                 VStack(alignment: .leading, spacing: 12) {
                     SectionHeader(title: "معلومات المباراة", symbol: "info.circle")
@@ -184,19 +147,10 @@ struct MatchOverview: View {
         }
         .task(id: fixture.id) {
             guard let season = fixture.league.season else { return }
-            async let h = fetchLeaders(fixture.home.id, season: season)
-            async let a = fetchLeaders(fixture.away.id, season: season)
-            async let standings: StandingsResponse? = try? API.shared.get("/api/standings/\(fixture.league.id)?season=\(season)", maxAge: 3600, attempts: 1)
-            let (hr, ar, sr) = await (h, a, standings)
+            let sr: StandingsResponse? = try? await API.shared.get("/api/standings/\(fixture.league.id)?season=\(season)", maxAge: 3600, attempts: 1)
             guard !Task.isCancelled else { return }
-            home = hr; away = ar
             if sr?.league?.id == fixture.league.id, sr?.league?.season == season { table = sr }
         }
-    }
-
-    private func fetchLeaders(_ team: Int, season: Int) async -> ClubLeaders? {
-        let value: ClubLeaders? = try? await API.shared.get("/api/match-leaders/\(team)?league=\(fixture.league.id)&season=\(season)", maxAge: 3600, attempts: 1)
-        return value?.team == team && value?.league == fixture.league.id && value?.season == season ? value : nil
     }
 
     private func number(_ n: Int?) -> String { n.map(String.init) ?? "—" }
@@ -216,41 +170,6 @@ struct MatchOverview: View {
                 }
             }.accessibilityElement(children: .combine)
         }
-    }
-
-    private func player(_ player: MatchLeader?, team: TeamRef) -> some View {
-        VStack(spacing: 5) {
-            RemoteImage(url: player?.photo, fallback: "person.fill", size: 54, circle: true)
-                .background(Color.primary.opacity(0.07), in: Circle())
-                .overlay { Circle().strokeBorder(Color.primary.opacity(0.18)) }
-                .overlay(alignment: .bottomTrailing) {
-                    if let rating = player?.rating {
-                        Text(rating, format: .number.precision(.fractionLength(1)))
-                            .font(.caption2.bold().monospacedDigit()).foregroundStyle(.black)
-                            .padding(.horizontal, 5).background(Color("BrandGreen"), in: Capsule())
-                            .accessibilityLabel(Text("التقييم") + Text(" ") + Text(rating, format: .number.precision(.fractionLength(1))))
-                    }
-                }
-            if let player { Text(verbatim: player.name).font(.subheadline.bold()) }
-            else { Text("بيانات اللاعب غير متوفرة").font(.caption) }
-            HStack(spacing: 4) {
-                RemoteImage(url: team.logo, size: 15)
-                Text(verbatim: team.name)
-            }.font(.caption2).foregroundStyle(.secondary)
-        }.lineLimit(2).multilineTextAlignment(.center).frame(maxWidth: .infinity)
-    }
-
-    private func metric(_ label: LocalizedStringKey, _ home: Int?, _ away: Int?) -> some View {
-        HStack {
-            metricValue(home)
-            Text(label).font(.caption).foregroundStyle(.secondary).frame(maxWidth: .infinity)
-            metricValue(away)
-        }.accessibilityElement(children: .combine)
-    }
-
-    private func metricValue(_ value: Int?) -> some View {
-        Text(verbatim: number(value)).font(.subheadline.bold().monospacedDigit())
-            .frame(width: 50, height: 24).background(.primary.opacity(0.065), in: Capsule())
     }
 
     private func standingsLine(_ row: StandingRow?) -> some View {

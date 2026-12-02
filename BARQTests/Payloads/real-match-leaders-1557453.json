@@ -1,0 +1,70 @@
+{
+  "40": {
+    "team": 40,
+    "league": 39,
+    "season": 2026,
+    "leaders": {
+      "defence": {
+        "id": 4000157892,
+        "name": "Virgil van Dijk",
+        "number": 4,
+        "apps": 12,
+        "goals": 0,
+        "assists": 0
+      },
+      "midfield": {
+        "id": 4000303748,
+        "name": "Florian Wirtz",
+        "number": 7,
+        "apps": 12,
+        "goals": 2,
+        "assists": 5
+      },
+      "attack": {
+        "id": 4000235662,
+        "name": "Alexander Isak",
+        "number": 9,
+        "apps": 11,
+        "goals": 7,
+        "assists": 0
+      }
+    },
+    "source": "ESPN",
+    "fetchedAt": 1796189482721,
+    "stale": false
+  },
+  "42": {
+    "team": 42,
+    "league": 39,
+    "season": 2026,
+    "leaders": {
+      "defence": {
+        "id": 4000236322,
+        "name": "Gabriel Magalhães",
+        "number": 6,
+        "apps": 12,
+        "goals": 1,
+        "assists": 0
+      },
+      "midfield": {
+        "id": 4000238262,
+        "name": "Declan Rice",
+        "number": 41,
+        "apps": 11,
+        "goals": 0,
+        "assists": 5
+      },
+      "attack": {
+        "id": 4000231182,
+        "name": "Kai Havertz",
+        "number": 29,
+        "apps": 12,
+        "goals": 4,
+        "assists": 1
+      }
+    },
+    "source": "ESPN",
+    "fetchedAt": 1796189482606,
+    "stale": false
+  }
+}

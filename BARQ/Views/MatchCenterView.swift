@@ -71,7 +71,7 @@ struct MatchCenterView: View {
                                     footprintStats = response.players.filter { $0.fixture == d.match.id }
                                 }
                         }
-                        MatchOverview(fixture: d.match).id(d.match.id)
+                        MatchOverview(fixture: d.match, lineups: d.lineups).id(d.match.id)
                     case .lineups: LineupSection(lineups: d.lineups)
                     case .stats: StatsSection(stats: d.statistics)
                     case .h2h: H2HSection(home: d.match.home.id, away: d.match.away.id)
@@ -445,13 +445,46 @@ struct LineupSection: View {
                     Text(l.status == "official" ? "تشكيلة رسمية" : l.status == "expected" ? "تشكيلة متوقعة" : "حالة التشكيلة غير مؤكدة")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
-                    if let coach = l.coach?.name { Label(coach, systemImage: "person.crop.square").font(.caption) }
                 }
                 Pitch(players: l.startXI.map(\.player), formation: l.formation)
+                if let coach = l.coach, let name = coach.name, !name.isEmpty {
+                    GlassCard {
+                        HStack(spacing: 12) {
+                            let fallback = coach.id.flatMap { (1..<4_000_000_000).contains($0) ? "https://media.api-sports.io/football/coachs/\($0).png" : nil }
+                            RemoteImage(url: coach.photo ?? fallback, fallback: "person.crop.square", size: 48, circle: true)
+                                .background(.primary.opacity(0.07), in: Circle())
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("المدرب").font(.caption).foregroundStyle(.secondary)
+                                Text(verbatim: name).font(.subheadline.bold()).accessibilityIdentifier("lineup-coach-name")
+                            }
+                        }
+                    }
+                }
                 if let subs = l.substitutes, !subs.isEmpty {
-                    SectionHeader(title: "الاحتياط", symbol: "arrow.up.arrow.down")
-                    ForEach(subs, id: \.player.name) { s in
-                        HStack { Text(s.player.number.map(String.init) ?? "-").monospacedDigit().frame(width: 28); Text(s.player.name); Spacer(); Text(s.player.pos ?? "").foregroundStyle(.secondary) }.font(.subheadline)
+                    GlassCard {
+                        VStack(alignment: .leading, spacing: 10) {
+                            SectionHeader(title: "الاحتياط", symbol: "arrow.up.arrow.down")
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 8)], spacing: 12) {
+                                ForEach(Array(subs.enumerated()), id: \.offset) { _, entry in
+                                    let p = entry.player
+                                    VStack(spacing: 4) {
+                                        RemoteImage(url: p.portraitURL, fallback: "person.fill", size: 44, circle: true)
+                                            .background(.primary.opacity(0.06), in: Circle())
+                                            .overlay(alignment: .bottomTrailing) {
+                                                if let n = p.number {
+                                                    Text(verbatim: String(n)).font(.caption2.bold().monospacedDigit())
+                                                        .foregroundStyle(.black).padding(.horizontal, 4)
+                                                        .background(Color("BrandGreen"), in: Capsule())
+                                                }
+                                            }
+                                        Text(verbatim: p.name).font(.caption.weight(.semibold))
+                                            .multilineTextAlignment(.center).lineLimit(2)
+                                        if let position = p.pos { Text(verbatim: position).font(.caption2).foregroundStyle(.secondary) }
+                                    }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
+                                    .accessibilityIdentifier("lineup-sub-\(p.id.map(String.init) ?? p.name)")
+                                }
+                            }
+                        }
                     }
                 }
             }
