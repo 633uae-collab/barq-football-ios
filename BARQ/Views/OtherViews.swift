@@ -285,7 +285,13 @@ struct SearchView: View {
                 if !r.teams.isEmpty { Section { ForEach(r.teams) { t in link(.team(t.id), t.logo, "shield", t.name, t.country) } } header: { Label("الفرق", systemImage: "shield") } }
                 if !r.players.isEmpty { Section { ForEach(r.players) { p in link(.player(p.id), p.photo, "person.crop.circle", p.name, p.position, circle: true) } } header: { Label("اللاعبون", systemImage: "person") } }
                 if !r.matches.isEmpty { Section { ForEach(r.matches) { MatchRow(f: $0).listRowBackground(Color.clear) } } header: { Label("المباريات", systemImage: "soccerball") } }
-                if r.leagues.isEmpty && r.teams.isEmpty && r.players.isEmpty && r.matches.isEmpty && !loading {
+                if let missing = r.missing, !missing.isEmpty {
+                    let sections = missing.compactMap { ["leagues": L.s("البطولات"), "teams": L.s("الفرق"), "players": L.s("اللاعبون")][$0] }
+                    Section {
+                        Text(verbatim: L.s("تعذر تحديث هذا القسم") + " · " + sections.joined(separator: "، ")).font(.footnote)
+                        Button("إعادة المحاولة") { retry += 1 }
+                    }.listRowBackground(Color.clear)
+                } else if r.leagues.isEmpty && r.teams.isEmpty && r.players.isEmpty && r.matches.isEmpty && !loading {
                     EmptyState(symbol: "magnifyingglass", title: "ما لقينا نتائج").listRowBackground(Color.clear)
                 }
             } else {
@@ -299,7 +305,7 @@ struct SearchView: View {
         .onAppear { if q.isEmpty && !initialQuery.isEmpty { q = initialQuery } }
         .overlay { if loading { ProgressView() } }
         .barqDestinations()
-        .onFootballReconnect { if error != nil { retry += 1 } }
+        .onFootballReconnect { if error != nil || r?.missing?.isEmpty == false { retry += 1 } }
         .task(id: "\(q)|\(retry)") {
             let term = q.trimmingCharacters(in: .whitespaces)
             r = nil; error = nil; loading = false
@@ -310,7 +316,7 @@ struct SearchView: View {
             let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?#"))
             let enc = term.addingPercentEncoding(withAllowedCharacters: allowed) ?? term
             do {
-                let response: SearchResponse = try await API.shared.get("/api/search?q=\(enc)", maxAge: 300)
+                let response: SearchResponse = try await API.shared.get("/api/search?q=\(enc)", maxAge: retry > 0 ? 0 : 300)
                 guard !Task.isCancelled else { return }
                 r = response; loading = false
             } catch {

@@ -249,6 +249,7 @@ struct Transfer: Codable, Hashable {
 struct TeamResponse: Codable {
     var team: TeamInfo?; var venue: VenueInfo?
     var next: [Fixture]?; var last: [Fixture]?; var squad: [SquadPlayer]?; var transfers: [Transfer]?
+    var squadLeague: LeagueRef?; var missing: [String]?; var unpublished: [String]?
 }
 struct PlayerInfo: Codable, Hashable {
     var id: Int; var name: String; var firstname: String?; var lastname: String?; var age: Int?
@@ -283,7 +284,7 @@ struct SearchResponse: Codable {
     var q: String
     var translated: String?
     var leagues: [L]; var teams: [T]; var players: [P]; var matches: [Fixture]
-    var notes: [String]?
+    var notes: [String]?; var missing: [String]?
 }
 
 // MARK: AI analyst

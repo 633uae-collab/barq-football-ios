@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "تعذر تحديث هذا القسم" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "This section could not be updated"}}}},
     "لا يوجد اتصال بالإنترنت" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "No internet connection"}}}},
     "لم ينشر المصدر هذه البيانات" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The source has not published this information"}}}},
     "تعذر جلب البيانات من المزوّد" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "The data provider could not fulfill the request"}}}},

@@ -319,7 +319,7 @@ enum APIError: LocalizedError {
         case .badResponse: return L.s("لم يؤكد الخادم حفظ التغييرات، سنحاول مرة أخرى")
         case .server(let m), .temporary(let m):
             switch m {
-            case "PLAYER_NOT_FOUND", "PLAYER_SEASON_UNAVAILABLE", "PLAYER_IDENTITY_UNCONFIRMED", "PRIMARY_DATA_UNAVAILABLE", "PREDICTION_NOT_AVAILABLE", "MATCH_NOT_FOUND", "CURRENT_SEASON_UNAVAILABLE": return L.s("لم ينشر المصدر هذه البيانات")
+            case "TEAM_NOT_FOUND", "PLAYER_NOT_FOUND", "PLAYER_SEASON_UNAVAILABLE", "PLAYER_IDENTITY_UNCONFIRMED", "PRIMARY_DATA_UNAVAILABLE", "PREDICTION_NOT_AVAILABLE", "MATCH_NOT_FOUND", "CURRENT_SEASON_UNAVAILABLE": return L.s("لم ينشر المصدر هذه البيانات")
             case "API_AUTH_FAILED", "UPSTREAM_REJECTED_REQUEST", "API_KEY_NOT_CONFIGURED": return L.s("تعذر جلب البيانات من المزوّد")
             case "UPSTREAM_TIMEOUT", "UPSTREAM_UNAVAILABLE", "SCHEDULE_UNAVAILABLE": return L.s("تعذر الاتصال بخادم FOTIQ")
             default: return m

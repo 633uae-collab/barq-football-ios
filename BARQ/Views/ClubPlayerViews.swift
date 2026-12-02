@@ -42,7 +42,7 @@ struct ClubView: View {
                         SectionHeader(title: "اللاعبون", symbol: "person.3")
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 96))], spacing: 10) {
                             ForEach(s) { p in
-                                NavigationLink(value: Route.matchPlayer(p.id, PlayerOrigin(team: t.team.map { TeamRef(id: $0.id, name: $0.name, logo: $0.logo) }, league: (t.next?.first ?? t.last?.first)?.league, name: p.name, number: p.number, position: p.pos, photo: p.photo))) {
+                                NavigationLink(value: Route.matchPlayer(p.id, PlayerOrigin(team: t.team.map { TeamRef(id: $0.id, name: $0.name, logo: $0.logo) }, league: t.squadLeague ?? (t.next?.first ?? t.last?.first)?.league, name: p.name, number: p.number, position: p.pos, photo: p.photo))) {
                                     VStack(spacing: 4) {
                                         RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 56, circle: true)
                                         Text(p.name).font(.caption2.bold()).lineLimit(1)
@@ -66,18 +66,36 @@ struct ClubView: View {
                             }.padding(10).glassEffect(.regular, in: .rect(cornerRadius: 14))
                         }
                     }
+                    ForEach(["next", "last", "squad", "transfers"], id: \.self) { key in
+                        if t.missing?.contains(key) == true || t.unpublished?.contains(key) == true {
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(LocalizedStringKey(["next": "المباريات القادمة", "last": "آخر النتائج", "squad": "اللاعبون", "transfers": "الانتقالات"][key] ?? "")).font(.subheadline.bold())
+                                if t.missing?.contains(key) == true {
+                                    Text("تعذر تحديث هذا القسم").font(.footnote).foregroundStyle(.secondary)
+                                    Button("إعادة المحاولة") { Task { await load(force: true) } }
+                                } else {
+                                    Text("لم ينشر المصدر هذه البيانات").font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }.frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                    }
                 }.padding(.horizontal).padding(.bottom, 30)
             }
         }
         .screenBackground()
         .navigationTitle(t?.team?.name ?? "")
         .navigationBarTitleDisplayMode(.inline)
-        .onFootballReconnect { if error != nil { Task { await load() } } }
+        .onFootballReconnect { if error != nil || t?.missing?.isEmpty == false { Task { await load(force: true) } } }
         .task(id: teamId) { await load() }
-        .refreshable { await load() }
+        .refreshable { await load(force: true) }
     }
-    func load() async {
-        do { t = try await API.shared.get("/api/team/\(teamId)", maxAge: 600); error = nil } catch {
+    func load(force: Bool = false) async {
+        do {
+            let updated: TeamResponse = try await API.shared.get("/api/team/\(teamId)", maxAge: force ? 0 : 600)
+            try Task.checkCancellation()
+            guard updated.team?.id == teamId else { throw APIError.server("TEAM_NOT_FOUND") }
+            t = updated; error = nil
+        } catch {
             guard !Task.isCancelled else { return }
             if t == nil { t = await API.shared.saved("/api/team/\(teamId)", after: error) }
             self.error = error.localizedDescription
@@ -130,7 +148,7 @@ struct PlayerView: View {
                             }
                             HStack {
                                 if let role = profile?.player?.position ?? origin?.position ?? relevant?.pos { Text(verbatim: role) }
-                                if let n = origin?.number ?? profile?.player?.number { Text(verbatim: "#\(n)").monospacedDigit() }
+                                if let n = profile?.player?.number ?? origin?.number { Text(verbatim: "#\(n)").monospacedDigit() }
                             }.font(.caption).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity)
                     }
@@ -213,7 +231,7 @@ struct PlayerView: View {
         } catch {
             guard !Task.isCancelled else { return }
             if profile == nil { profile = await API.shared.saved(key, after: error) }
-            self.error = profile == nil ? error.localizedDescription : L.s("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة")
+            self.error = profile == nil ? error.localizedDescription : L.s("تعذر تحديث البيانات. المعروض آخر نسخة محمّلة") + " · " + error.localizedDescription
         }
         guard let p = profile?.player else { return }
         guard let league = origin?.league?.id ?? relevant?.league?.id, let season = origin?.league?.season ?? relevant?.league?.season ?? profile?.season,
