@@ -377,6 +377,7 @@ struct TimelineSection: View {
     let d: MatchDetail
     var stableIDs: [String: String] = [:]
     var animateInsert = true
+    @State private var published: MatchClipResponse?
     var body: some View {
         if d.events.isEmpty && d.match.isUpcoming { EmptyState(symbol: "list.bullet.below.rectangle", title: "لا توجد أحداث بعد") }
         else {
@@ -386,7 +387,11 @@ struct TimelineSection: View {
                 }, id: \.key) { item in
                     switch item.row {
                     case .marker(let m): marker(m).accessibilityElement(children: .combine).accessibilityIdentifier("tl-\(item.key)")
-                    case .event(_, let e): eventRow(e).accessibilityElement(children: .combine).accessibilityIdentifier("tl-\(item.key)")
+                    case .event(_, let e):
+                        let clip = watchURL(for: e)
+                        eventRow(e, watchURL: clip)
+                            .accessibilityElement(children: clip == nil ? .combine : .contain)
+                            .accessibilityIdentifier("tl-\(item.key)")
                     }
                 }
             }
@@ -394,29 +399,44 @@ struct TimelineSection: View {
             .padding(.vertical, 6)
             .background(alignment: .center) { Rectangle().fill(.secondary.opacity(0.35)).frame(width: 2) }
             .animation(animateInsert ? .snappy : nil, value: d.events.count)
+            .task(id: "\(d.match.id)-\(d.match.status.short)-\(d.source ?? "")") {
+                guard d.source != "ESPN", d.match.id < 4_000_000_000, !d.match.isUpcoming else { return }
+                repeat {
+                    if let result: MatchClipResponse = try? await API.shared.get("/api/match/\(d.match.id)/clips", maxAge: 60, attempts: 1),
+                       result.fixture == d.match.id, !Task.isCancelled { published = result }
+                    guard d.match.isLive else { return }
+                    do { try await Task.sleep(for: .seconds(60)) } catch { return }
+                } while !Task.isCancelled
+            }
         }
     }
 
     func minuteText(_ e: MatchEvent) -> String { e.time.elapsed.map { String($0) + (e.time.extra.map { "+\($0)" } ?? "") + "′" } ?? "–" }
 
-    @ViewBuilder func eventRow(_ e: MatchEvent) -> some View {
+    private func watchURL(for event: MatchEvent) -> URL? {
+        if let link = event.clip?.watchURL { return link }
+        guard let published, published.fixture == d.match.id else { return nil }
+        return published.events.first { event.isSamePlay(as: $0) }?.clip?.watchURL
+    }
+
+    @ViewBuilder func eventRow(_ e: MatchEvent, watchURL: URL?) -> some View {
         let isHome = e.team.id == d.match.home.id
         HStack(spacing: 6) {
-            Group { if isHome { card(e) } else { Color.clear.frame(height: 1) } }.frame(maxWidth: .infinity)
+            Group { if isHome { card(e, watchURL: watchURL) } else { Color.clear.frame(height: 1) } }.frame(maxWidth: .infinity)
             Text(minuteText(e)).font(.caption2.bold()).monospacedDigit().lineLimit(1).minimumScaleFactor(0.7)
                 .frame(width: 44, height: 26).glassEffect(.regular, in: .capsule)
-            Group { if isHome { Color.clear.frame(height: 1) } else { card(e) } }.frame(maxWidth: .infinity)
+            Group { if isHome { Color.clear.frame(height: 1) } else { card(e, watchURL: watchURL) } }.frame(maxWidth: .infinity)
         }
         .padding(.vertical, 2)
         .transition(.move(edge: .top).combined(with: .opacity))
     }
 
-    @ViewBuilder func card(_ e: MatchEvent) -> some View {
+    @ViewBuilder func card(_ e: MatchEvent, watchURL: URL?) -> some View {
         let isSub = e.type.lowercased() == "subst"
         HStack(alignment: .top, spacing: 6) {
             if e.type.lowercased() == "goal" {
                 goalIcon(e)
-            } else if !isSub { Image(systemName: symbol(e)).foregroundStyle(color(e)).font(.subheadline) }
+            } else if !isSub && e.type.lowercased() != "var" { Image(systemName: symbol(e)).foregroundStyle(color(e)).font(.subheadline) }
             VStack(alignment: .leading, spacing: 2) {
                 if isSub {
                     // API-Football subst: `player` comes on, `assist` goes off (same mapping the app used before).
@@ -430,6 +450,18 @@ struct TimelineSection: View {
                 }
             }
             Spacer(minLength: 0)
+            if let watchURL {
+                Link(destination: watchURL) {
+                    Image(systemName: "play.circle.fill")
+                        .font(.title3).foregroundStyle(Color("BrandGreen"))
+                        .environment(\.layoutDirection, .leftToRight)
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .accessibilityLabel(Text("مشاهدة لقطة الحدث"))
+                .accessibilityValue(Text(verbatim: minuteText(e)))
+                .accessibilityIdentifier("event-clip-\(e.time.elapsed ?? 0)-\(e.time.extra ?? 0)")
+            }
         }
         .padding(.horizontal, 7).padding(.vertical, 5)
         .glassEffect(.regular, in: .rect(cornerRadius: 12))
@@ -481,7 +513,6 @@ struct TimelineSection: View {
         switch e.type.lowercased() {
         case "card": return "rectangle.portrait.fill"
         case "subst": return "arrow.up.arrow.down"
-        case "var": return "video.badge.checkmark"
         default: return "circle"
         }
     }

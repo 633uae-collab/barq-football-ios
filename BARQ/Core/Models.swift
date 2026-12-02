@@ -155,6 +155,22 @@ struct MetaResponse: Codable { var usedToday: Int; var cap: Int; var today: Stri
 // MARK: Match center
 struct EventTime: Codable, Hashable { var elapsed: Int?; var extra: Int? }
 struct NamedRef: Codable, Hashable { var id: Int?; var name: String?; var photo: String? }
+struct MatchClip: Codable, Hashable {
+    let url: String
+    let expiresAt: Double?
+
+    var watchURL: URL? {
+        guard expiresAt.map({ $0 > Date.now.timeIntervalSince1970 }) ?? true,
+              let link = URL(string: url), link.scheme == "https", link.host == "www.espn.com",
+              link.user == nil, link.password == nil, link.port == nil,
+              link.path.hasPrefix("/video/clip/_/id/") else { return nil }
+        return link
+    }
+}
+struct MatchClipResponse: Decodable {
+    let fixture: Int
+    let events: [MatchEvent]
+}
 struct MatchEvent: Codable, Hashable {
     var time: EventTime
     var team: TeamRef
@@ -163,6 +179,12 @@ struct MatchEvent: Codable, Hashable {
     var type: String
     var detail: String?
     var comments: String?
+    var clip: MatchClip?
+
+    func isSamePlay(as other: MatchEvent) -> Bool {
+        time == other.time && team.id == other.team.id && player?.id == other.player?.id &&
+        player?.name == other.player?.name && type == other.type && detail == other.detail
+    }
 }
 struct LineupPlayer: Codable, Hashable {
     struct P: Codable, Hashable { var id: Int?; var name: String; var number: Int?; var pos: String?; var grid: String?; var photo: String?; var matchStats: PlayerMetrics? }
@@ -201,6 +223,7 @@ struct StatItem: Codable, Hashable { var type: String; var value: JSONValue? }
 struct TeamStats: Codable, Hashable { var team: TeamRef; var statistics: [StatItem] }
 
 struct MatchDetail: Codable {
+    var source: String?
     var fetchedAt: Double?
     var stale: Bool?
     var match: Fixture
