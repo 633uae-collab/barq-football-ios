@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "حارس مرمى": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Goalkeeper"}}}},
     "المدرب": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Head coach"}}}},
     "تحميل إحصاءات اللاعبين": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Loading player statistics"}}}},
     "لم ينشر المصدر إحصاءات لهذا المركز": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"The source has no statistics for this position"}}}},

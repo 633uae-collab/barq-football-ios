@@ -60,9 +60,14 @@ final class HomeLayoutUITests: XCTestCase {
         add(pitch)
 
         let coach = app.staticTexts["lineup-coach-name"]
-        if !coach.isHittable { app.swipeUp(velocity: .slow) }
+        let firstSub = players["lineup-sub-47315"].firstMatch
+        let lastSub = players["lineup-sub-47311"].firstMatch
+        app.swipeUp(velocity: .slow)
+        XCTAssertTrue(coach.isHittable)
         XCTAssertEqual(coach.label, "Mikel Arteta")
-        XCTAssertTrue(players["lineup-sub-47315"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(firstSub.isHittable)
+        XCTAssertTrue(lastSub.isHittable)
+        XCTAssertLessThan(lastSub.frame.maxY, app.frame.maxY - 12)
         let bench = XCTAttachment(screenshot: app.screenshot())
         bench.name = "FOTIQ substitutes and coach"
         bench.lifetime = .keepAlways

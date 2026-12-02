@@ -479,7 +479,9 @@ struct LineupSection: View {
                                             }
                                         Text(verbatim: p.name).font(.caption.weight(.semibold))
                                             .multilineTextAlignment(.center).lineLimit(2)
-                                        if let position = p.pos { Text(verbatim: position).font(.caption2).foregroundStyle(.secondary) }
+                                        if let position = p.pos {
+                                            positionLabel(position).font(.caption2).foregroundStyle(.secondary)
+                                        }
                                     }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
                                     .accessibilityIdentifier("lineup-sub-\(p.id.map(String.init) ?? p.name)")
                                 }
@@ -489,6 +491,16 @@ struct LineupSection: View {
                 }
             }
         } else { EmptyState(symbol: "sportscourt", title: "التشكيلة لم تُعلن بعد") }
+    }
+
+    private func positionLabel(_ position: String) -> Text {
+        switch position {
+        case "G", "GK": Text("حارس مرمى")
+        case "D": Text("الدفاع")
+        case "M": Text("الوسط")
+        case "F": Text("الهجوم")
+        default: Text(verbatim: position)
+        }
     }
 }
 
