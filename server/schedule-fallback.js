@@ -11,8 +11,11 @@ const dubaiDay = ms => new Date(ms + 4 * 3600000).toISOString().slice(0, 10);
 const shiftDay = (day, offset) => new Date(Date.parse(day) + offset * 86400000).toISOString().slice(0, 10);
 const reverseTeams = new Map(Object.entries(identities.teams).map(([external, local]) => [local, external]));
 const leagueById = new Map(Object.values(identities.leagues).map(([id, slug, name]) => [id, { id, slug, name }]));
-// Persist the canonical ID used by the shipped match brief and saved match links.
-const knownMatch = { external: 401878750, id: 1557489, home: 55, away: 42, league: 39, day: '2026-12-02' };
+// Keep previously shipped fixture links consistent across both provider namespaces.
+const knownMatches = [
+  {external: 401878750, id: 1557489, home: 55, away: 42, league: 39, day: '2026-12-02'},
+  {external: 401879246, id: 1557453, home: 40, away: 42, league: 39, day: '2026-11-01'}
+];
 const sortTime = (a, b) => a.ts - b.ts || a.id - b.id;
 const finalStatus = new Set(['FT', 'AET', 'PEN', 'AWD']);
 function externalId(raw) {
@@ -60,8 +63,9 @@ function fixture(event) {
       logo: event.league?.logos?.[0]?.href || (league && 'https://media.api-sports.io/football/leagues/' + league[0] + '.png') },
     home: homeRef, away: awayRef, goals: { home: score(home), away: score(away) } };
   if (status.type.state === 'in' && Number.isFinite(status.clock)) match.status.elapsed = Math.floor(status.clock / 60);
-  if (id === knownMatch.external && match.home.id === knownMatch.home && match.away.id === knownMatch.away &&
-      match.league.id === knownMatch.league && match.date.startsWith(knownMatch.day)) match.id = knownMatch.id;
+  const canonical = knownMatches.find(k => k.external === id && k.home === match.home.id && k.away === match.away.id &&
+    k.league === match.league.id && match.date.startsWith(k.day));
+  if (canonical) match.id = canonical.id;
   return match;
 }
 function rows(body) {
@@ -106,7 +110,8 @@ function lineupGrid(starters, formation) {
 }
 function details(body, expected) {
   const m = fixture(body.header);
-  if (!m || m.id !== expected) throw unavailable();
+  if (!m || (m.id !== expected && !(expected >= OFFSET && Number(body.header?.id) === expected - OFFSET))) throw unavailable();
+  m.id = expected;
   m.venue ||= body.gameInfo?.venue?.fullName;
   m.referee = body.gameInfo?.officials?.find(o => /^referee$/i.test(o.position?.name || ''))?.displayName;
   const broadcasts = body.header?.competitions?.[0]?.broadcasts || [];
@@ -353,7 +358,7 @@ class ScheduleFallback {
     });
   }
   async match(id) {
-    const external = id === knownMatch.id ? knownMatch.external : externalId(id - OFFSET);
+    const external = knownMatches.find(k => k.id === id)?.external || externalId(id - OFFSET);
     if (!external) throw unavailable();
     return this.cached('match/' + id, 30000, async () => {
       const summary = details(await this.read('all/summary?event=' + external), id);
