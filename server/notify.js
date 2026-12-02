@@ -122,8 +122,9 @@ function start(app, { cached, q, db, save, todayStr, TZ, health }) {
     const previous=new Map(q('SELECT player,checked,seen FROM player_news_seen').map(r=>[r.player,r]));
     const id=[...ids].sort((a,b)=>(previous.get(a)?.checked ?? 0)-(previous.get(b)?.checked ?? 0))[0], old=previous.get(id);
     if(old && Date.now()-old.checked<6*3600e3) return;
-    const {publication}=require('./player-external');
-    const items=(publication(id)?.news || []).filter(n=>n.category!=='rumour');
+    const {publication,externalDossier}=require('./player-external');
+    const news=id>=4e9 ? (await externalDossier(id,'updates',{})).news : publication(id)?.news;
+    const items=(news || []).filter(n=>n.category!=='rumour');
     if(id<4e9) {
       const raw=await cached('/transfers?player='+id,6*3600e3);
       if(raw.stale) return;
