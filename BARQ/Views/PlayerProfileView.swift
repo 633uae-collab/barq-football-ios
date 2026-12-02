@@ -102,9 +102,9 @@ struct PlayerView: View {
                             PlayerFormChart(matches: recent ?? [], teamID: team?.id)
                             ForEach(recent ?? []) { PlayerGameRow(game: $0, team: team) }
                             if recent?.isEmpty == true { PlayerEmpty(text: "لا توجد مشاركات منشورة") }
-                        case .career: PlayerCareer(data: sections["career"], playerID: playerId)
+                        case .career: PlayerCareer(data: sections["career"], playerID: playerId, currentClub: p.team?.id)
                         case .honours: PlayerHonours(data: sections["honours"])
-                        case .news: PlayerUpdates(data: sections["updates"])
+                        case .news: PlayerUpdates(data: sections["updates"], matches: recent ?? [])
                         }
                     } else if baseError == nil { ProgressView().frame(maxWidth: .infinity) }
                     if busy { ProgressView().frame(maxWidth: .infinity) }
@@ -224,18 +224,21 @@ struct PlayerView: View {
         defer { if !Task.isCancelled { busy = false } }
         do {
             switch pane {
-            case .overview, .matches:
+            case .overview, .matches, .news:
                 if recent == nil || retry > 0, let team, let year = baseSeason, let l = primary?.league?.id ?? origin?.league?.id {
                     let query = "?team=\(team.id)&league=\(l)&season=\(year)"
                     do { recent = try await dossier("matches", suffix: query).matches ?? [] }
                     catch {
                         try Task.checkCancellation()
-                        let data: PlayerAppearances = try await API.shared.get("/api/player/\(p?.sourceId ?? playerId)/recent?league=\(l)&team=\(team.id)&season=\(year)", maxAge: 600, attempts: 1)
-                        try Task.checkCancellation()
-                        recent = data.matches
+                        do {
+                            let data: PlayerAppearances = try await API.shared.get("/api/player/\(p?.sourceId ?? playerId)/recent?league=\(l)&team=\(team.id)&season=\(year)", maxAge: 600, attempts: 1)
+                            try Task.checkCancellation()
+                            recent = data.matches
+                        } catch { if pane != .news { throw error } }
                     }
                 }
-                if pane == .overview, sections["updates"] == nil { sections["updates"] = try? await dossier("updates") }
+                if pane == .news, sections["updates"] == nil || retry > 0 { sections["updates"] = try await dossier("updates") }
+                else if pane == .overview, sections["updates"] == nil { sections["updates"] = try? await dossier("updates") }
             case .stats:
                 if season != baseSeason, let season {
                     let data: PlayerResponse = try await API.shared.get("/api/player/\(playerId)?season=\(season)", maxAge: 3600)

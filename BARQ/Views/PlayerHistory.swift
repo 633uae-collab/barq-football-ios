@@ -4,6 +4,7 @@ import Charts
 struct PlayerCareer: View {
     let data: PlayerDossier?
     let playerID: Int
+    let currentClub: Int?
     @State private var selected: Int?
     @State private var totals: [Int: PlayerDossier.Stint] = [:]
     @State private var failed: Int?
@@ -13,7 +14,12 @@ struct PlayerCareer: View {
             if let rows = data?.career {
                 if rows.isEmpty { PlayerEmpty(text:"لم ينشر المصدر مسيرة اللاعب") }
                 ForEach([false,true],id:\.self) { national in
-                    let stints = rows.filter { ($0.national == true) == national }.sorted { ($0.seasons.max() ?? 0) > ($1.seasons.max() ?? 0) }
+                    let stints = rows.filter { ($0.national == true) == national }.sorted { lhs,rhs in
+                        let l = currentClub != nil && lhs.team.id == currentClub
+                        let r = currentClub != nil && rhs.team.id == currentClub
+                        if l != r { return l }
+                        return (lhs.seasons.max() ?? 0,lhs.seasons.min() ?? 0) > (rhs.seasons.max() ?? 0,rhs.seasons.min() ?? 0)
+                    }
                     if national && !stints.isEmpty { SectionHeader(title:"المسيرة الدولية",symbol:"flag") }
                     ForEach(Array(stints.enumerated()),id:\.offset) { _, s in
                         HStack(alignment:.top,spacing:10) {
@@ -24,7 +30,7 @@ struct PlayerCareer: View {
                                     VStack(alignment:.leading,spacing:5) {
                                         Text(verbatim:s.team.name ?? "—").font(.headline)
                                         if let first=s.seasons.min(),let last=s.seasons.max() {
-                                            Text(verbatim:first==last ? String(first) : "\(first) – \(last)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                            Text(verbatim:currentClub != nil && currentClub == s.team.id ? "\(first) – الآن" : first==last ? String(first) : "\(first) – \(last)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                         }
                                         ForEach(Array((s.arrivals ?? []).enumerated()),id:\.offset) { _,a in
                                             Text(verbatim:[a.date,a.type].compactMap { $0 }.joined(separator:" · ")).font(.caption)
@@ -122,12 +128,22 @@ struct PlayerHonours: View {
 }
 struct PlayerUpdates: View {
     let data: PlayerDossier?
-    private func kind(_ s:String) -> String { ["transfer":"انتقال مؤكّد","rumour":"شائعة","quote":"تصريح","news":"خبر"][s] ?? s }
+    let matches: [PlayerAppearance]
+    private var matchNews: [PlayerDossier.Update] {
+        let cutoff = Date().addingTimeInterval(-30 * 86400)
+        return matches.compactMap { game in
+            guard let fixture = game.fixture, fixture.isDone, fixture.kickoff >= cutoff, fixture.kickoff <= Date(),
+                  let goals = game.goals, goals > 0 else { return nil }
+            let title = goals == 1 ? "هدف أمام "+game.opponent : "\(goals) أهداف أمام "+game.opponent
+            return .init(title:title,date:game.date,category:"match",detail:game.league,source:"مجريات المباراة",url:nil,fixtureId:game.id)
+        }
+    }
+    private func kind(_ s:String) -> String { ["transfer":"انتقال مؤكّد","rumour":"شائعة","quote":"تصريح","news":"خبر","match":"أداء اللاعب"][s] ?? s }
     var body: some View {
         VStack(alignment:.leading,spacing:14) {
             SectionHeader(title:"أخبار اللاعب",symbol:"newspaper")
             if let data {
-                let news=(data.news ?? []).sorted { $0.date > $1.date }
+                let news=((data.news ?? []) + matchNews).sorted { $0.date > $1.date }
                 if news.isEmpty { PlayerEmpty(text:"لا توجد أخبار موثّقة منشورة") }
                 ForEach(Array(news.enumerated()),id:\.offset) { _, n in
                     GlassCard(radius:18) {
@@ -135,7 +151,8 @@ struct PlayerUpdates: View {
                             HStack { Text(verbatim:kind(n.category)).foregroundStyle(n.category=="rumour" ? Color.orange : Color.accentColor); Spacer(); Text(verbatim:String(n.date.prefix(10))).foregroundStyle(.secondary) }.font(.caption.bold())
                             Text(verbatim:n.title).font(.headline)
                             if let detail=n.detail { Text(verbatim:detail).font(.subheadline) }
-                            if let s=n.url, let u=URL(string:s), u.scheme=="https" { Link(n.source,destination:u).font(.caption) }
+                            if let id=n.fixtureId { NavigationLink(value:Route.match(id)) { Label("تفاصيل المباراة",systemImage:"sportscourt") }.font(.caption) }
+                            else if let s=n.url, let u=URL(string:s), u.scheme=="https" { Link(n.source,destination:u).font(.caption) }
                             else { Text(verbatim:n.source).font(.caption).foregroundStyle(.secondary) }
                         }
                     }

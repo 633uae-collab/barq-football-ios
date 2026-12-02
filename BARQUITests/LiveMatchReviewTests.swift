@@ -81,7 +81,7 @@ final class LiveMatchReviewTests: XCTestCase {
             }
             XCTAssertTrue(button.isHittable)
             button.tap()
-            let text = ["المشاركات","Borussia Dortmund","Chelsea","UEFA Champions League","هافرتز ينتقل من تشيلسي إلى أرسنال"][n]
+            let text = ["المشاركات","Borussia Dortmund","Chelsea","UEFA Champions League","هدف أمام Manchester City"][n]
             let ready = key == "matches" ? app.buttons["player-game-4401915295"].firstMatch : app.staticTexts[text].firstMatch
             XCTAssertTrue(ready.waitForExistence(timeout: 15))
             sleep(n == 3 ? 5 : 2)
