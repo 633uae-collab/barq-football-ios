@@ -15,6 +15,9 @@ function portraitIndex(body, season) {
   for (const p of body.elements) {
     if (!clubs.has(p.team) || !Number.isSafeInteger(p.code) || p.photo !== p.code + '.jpg') continue;
     const aliases = new Set([normalize(p.first_name + ' ' + p.second_name), normalize(p.first_name + ' ' + p.web_name)]);
+    // Compound family names may be shortened in the lineup, e.g. Gabriel dos Santos Magalhães.
+    const family = normalize(p.second_name).split(' ');
+    if (family.length > 1 && family.at(-1)) aliases.add(normalize(p.first_name) + ' ' + family.at(-1));
     for (const name of aliases) {
       if (!name.includes(' ')) continue;
       const key = clubs.get(p.team) + '/' + name;

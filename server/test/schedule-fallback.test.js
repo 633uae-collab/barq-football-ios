@@ -84,3 +84,14 @@ test('supplemental portraits require one same-shirt identity with the full surna
   assert.equal(rosterPortrait(person, [{...primary, name: 'R. Example'}]).photo, undefined);
   assert.equal(rosterPortrait(person, [{...primary, number: 9}]).photo, undefined);
 });
+
+test('official portraits resolve compound names only within an unambiguous club and matching season', () => {
+  const { portraitIndex, officialPhoto } = require('../premier-portraits');
+  const player = {team: 1, first_name: 'Gabriel', second_name: 'dos Santos Magalhães', web_name: 'Gabriel', code: 100, photo: '100.jpg'};
+  const source = {events: [{deadline_time: '2026-08-01T00:00:00Z'}], teams: [{id: 1, name: 'Arsenal'}], elements: [player]};
+  assert.match(officialPhoto(portraitIndex(source, 2026), 'Arsenal', 'Gabriel Magalhães'), /100\.png$/);
+  assert.equal(officialPhoto(portraitIndex(source, 2025), 'Arsenal', 'Gabriel Magalhães'), undefined);
+  assert.equal(officialPhoto(portraitIndex(source, 2026), 'Liverpool', 'Gabriel Magalhães'), undefined);
+  source.elements.push({...player, code: 200, photo: '200.jpg', second_name: 'Silva Magalhães'});
+  assert.equal(officialPhoto(portraitIndex(source, 2026), 'Arsenal', 'Gabriel Magalhães'), undefined);
+});
