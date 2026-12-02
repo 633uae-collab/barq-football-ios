@@ -1,9 +1,8 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "التفاصيل": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Details"}}}},
     "من سيفوز؟": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Who will win?"}}}},
-    "مصوّت": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"voters"}}}},
-    "منذ تشغيل الخدمة": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"since the service restarted"}}}},
     "تعذّر تحديث التصويت · إعادة المحاولة": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Poll unavailable · Retry"}}}},
     "لم يحدّد المصدر مواقع هؤلاء اللاعبين": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Positions have not been provided for these players"}}}},
     "أهم اللاعبين": {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Key players"}}}},

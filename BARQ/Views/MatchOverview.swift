@@ -33,7 +33,6 @@ struct MatchKickoff: View {
 
 private struct VoteResult: Decodable {
     var counts: [String: Int]
-    var sessionOnly: Bool
     var total: Int { counts.values.reduce(0, +) }
 }
 
@@ -61,12 +60,6 @@ struct MatchVoteCard: View {
                     option("home", fixture.home.name, open)
                     option("draw", L.s("تعادل"), open)
                     option("away", fixture.away.name, open)
-                }
-                if let result {
-                    HStack(spacing: 4) {
-                        Text(verbatim: String(result.total)); Text("مصوّت")
-                        if result.sessionOnly { Text("منذ تشغيل الخدمة").foregroundStyle(.secondary) }
-                    }.font(.caption2).monospacedDigit()
                 }
                 if voteFailed {
                     Button("تعذّر تحديث التصويت · إعادة المحاولة") { Task { await refresh() } }

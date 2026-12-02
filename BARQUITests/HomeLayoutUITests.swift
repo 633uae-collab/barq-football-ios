@@ -31,12 +31,28 @@ final class HomeLayoutUITests: XCTestCase {
 
     func testMatchTabsSelectByTapInArabic() {
         let app = openPickerScreen("match", language: "ar")
+        let details = app.buttons["match-tab-details"]
+        XCTAssertTrue(details.waitForExistence(timeout: 35))
+        XCTAssertTrue(details.isSelected)
+        XCTAssertTrue(details.label.contains("التفاصيل"))
+        XCTAssertFalse(app.buttons["match-tab-timeline"].exists)
+        XCTAssertFalse(app.staticTexts["لا توجد أحداث بعد"].exists)
+        XCTAssertTrue(app.buttons["match-vote-home"].exists)
+        XCTAssertFalse(app.staticTexts["مصوّت"].exists)
         let stats = app.buttons["match-tab-stats"]
-        XCTAssertTrue(stats.waitForExistence(timeout: 35))
         stats.tap()
         XCTAssertTrue(stats.isSelected)
-        app.buttons["match-tab-timeline"].tap()
-        XCTAssertTrue(app.buttons["match-tab-timeline"].isSelected)
+        details.tap()
+        XCTAssertTrue(details.isSelected)
+
+        app.terminate()
+        app.launchArguments = ["-screen", "match", "-id", "1490586", "-lang", "ar",
+                               "-apiOverride", "https://127.0.0.1:8443"]
+        app.launch()
+        let events = app.buttons["match-tab-timeline"]
+        XCTAssertTrue(events.waitForExistence(timeout: 35))
+        XCTAssertTrue(events.isSelected)
+        XCTAssertTrue(events.label.contains("الأحداث"))
     }
 
     func testNotificationFiltersScrubInEnglish() {

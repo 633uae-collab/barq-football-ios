@@ -28,6 +28,7 @@ struct MatchCenterView: View {
     var body: some View {
         ScrollView {
             LoadState(value: d, error: error, retry: load) { d in
+                let beforeKickoff = HomeFeed.notStarted.contains(d.match.status.short) || d.match.status.short == "PST"
                 VStack(spacing: 16) {
                     VStack(spacing: 4) {
                         Scoreboard(f: d.match)
@@ -40,14 +41,17 @@ struct MatchCenterView: View {
                         ScrollView(.horizontal) {
                             HStack(spacing: 8) {
                                 ForEach(MCTab.allCases, id: \.self) { t in
+                                    let details = t == .timeline && beforeKickoff
+                                    let label = Label(details ? "التفاصيل" : t.title, systemImage: details ? "info.circle" : t.symbol)
+                                        .font(.subheadline)
                                     Group {
                                         if tab == t {
-                                            Button { } label: { Label(t.title, systemImage: t.symbol).font(.subheadline) }.buttonStyle(.glassProminent)
+                                            Button { } label: { label }.buttonStyle(.glassProminent)
                                         } else {
-                                            Button { withAnimation(.snappy) { tab = t } } label: { Label(t.title, systemImage: t.symbol).font(.subheadline) }.buttonStyle(.glass)
+                                            Button { withAnimation(.snappy) { tab = t } } label: { label }.buttonStyle(.glass)
                                         }
                                     }
-                                    .accessibilityIdentifier("match-tab-\(t.rawValue)")
+                                    .accessibilityIdentifier(details ? "match-tab-details" : "match-tab-\(t.rawValue)")
                                     .accessibilityAddTraits(tab == t ? .isSelected : [])
                                 }
                             }.padding(.horizontal, 2)
@@ -55,7 +59,9 @@ struct MatchCenterView: View {
                     }
                     switch tab {
                     case .timeline:
-                        TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)
+                        if !beforeKickoff {
+                            TimelineSection(d: d, stableIDs: stabilizer.aliases, animateInsert: !holdPosition)
+                        }
                         if d.match.isLive || d.match.isDone {
                             MatchFootprintCard(fixture: d.match, stats: footprintStats, detail: d)
                                 .task(id: d.match.id) {
