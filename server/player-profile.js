@@ -51,12 +51,17 @@ async function playerProfile(s, requested, context, providers) {
   if (Number(bio?.id)!==external || !bio.displayName) throw new ServiceError('PLAYER_NOT_FOUND',404);
   const ref=bio.team?.$ref || '';
   const scope=/\/leagues\/([\w.-]+)\/seasons\/(20\d\d)\/teams\/(\d+)(?:\?|$)/.exec(ref);
-  if (!competition && scope) competition=[...leagueById.values()].find(l=>l.slug===scope[1]);
-  let season=context.season || (scope && Number(scope[2]));
-  if (!athlete && competition && season && scope && (!clubID || Number(clubID)===Number(scope[3]))) {
+  const defaultLeague = /\/leagues\/([\w.-]+)(?:\?|$)/.exec(bio.defaultLeague?.$ref || '')?.[1];
+  const teamRef = scope?.[3] || /\/teams\/(\d+)(?:\?|$)/.exec(bio.defaultTeam?.$ref || '')?.[1];
+  if (!competition) competition = [...leagueById.values()].find(l => l.slug === (scope?.[1] || defaultLeague));
+  let season = context.season || (scope && Number(scope[2]));
+  if (!season && competition) {
+    try { season = await s.currentSeason(competition.id); } catch { /* Keep the verified biography. */ }
+  }
+  if (!athlete && competition && season && teamRef && (!clubID || Number(clubID) === Number(teamRef))) {
     try {
-      const found=await s.roster(competition.slug,scope[3],season);
-      if (String(found.team?.id)===scope[3] && found.season?.year===season) {
+      const found = await s.roster(competition.slug,teamRef,season);
+      if (String(found.team?.id)===teamRef && found.season?.year===season) {
         athlete=found.athletes?.find(a=>Number(a.id)===external); if (athlete) roster=found;
       }
     } catch { /* The verified biography remains available. */ }

@@ -279,7 +279,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     if (typeof req.query.q !== 'string' || req.query.q.trim().length > 80) throw new ServiceError('INVALID_QUERY', 400);
     const q = req.query.q.trim();
     if (q.length < 3) return res.json({ q, teams: [], leagues: [], players: [], matches: [], notes: ['Enter at least 3 characters'] });
-    const aliases = { 'أرسنال':'Arsenal','آرسنال':'Arsenal','ارسنال':'Arsenal','صلاح':'Mohamed Salah','دوري أبطال أوروبا':'UEFA Champions League','برشلونة': 'Barcelona', 'ريال مدريد': 'Real Madrid', 'ليفربول': 'Liverpool', 'مانشستر سيتي': 'Manchester City', 'باريس': 'Paris Saint Germain', 'الهلال': 'Al Hilal', 'النصر': 'Al Nassr', 'العين': 'Al Ain' };
+    const aliases = { 'هافرتز':'Havertz','هالاند':'Haaland','مبابي':'Mbappe','يامال':'Yamal','أرسنال':'Arsenal','آرسنال':'Arsenal','ارسنال':'Arsenal','صلاح':'Mohamed Salah','دوري أبطال أوروبا':'UEFA Champions League','برشلونة': 'Barcelona', 'ريال مدريد': 'Real Madrid', 'ليفربول': 'Liverpool', 'مانشستر سيتي': 'Manchester City', 'باريس': 'Paris Saint Germain', 'الهلال': 'Al Hilal', 'النصر': 'Al Nassr', 'العين': 'Al Ain' };
     const search = aliases[q] || q;
     const sections=await Promise.allSettled([get('/teams',{search},3600000),get('/leagues',{search},3600000),
       search.length>=4?get('/players/profiles',{search},86400000):Promise.resolve({data:[]})]);
