@@ -47,7 +47,7 @@ function makeJwt(keyPem, keyId, teamId) {
   return `${data}.${sig}`;
 }
 
-function start(app, { cached, q, db, save, todayStr, TZ, health }) {
+function start(app, { cached, q, db, save, todayStr, TZ, health, resolveScorer }) {
   db.run('CREATE TABLE IF NOT EXISTS notif_events(fixture INTEGER, k TEXT, at INTEGER, PRIMARY KEY(fixture,k))');
   db.run('CREATE TABLE IF NOT EXISTS notif_sent(device TEXT, k TEXT, at INTEGER, PRIMARY KEY(device,k))');
   db.run('CREATE TABLE IF NOT EXISTS fx_state(fixture INTEGER PRIMARY KEY, status TEXT, goals TEXT, at INTEGER)');
@@ -98,7 +98,7 @@ function start(app, { cached, q, db, save, todayStr, TZ, health }) {
     for (const t of subs.toks) {
       if (t.kind !== 'apns') continue;
       const p = subs.prefs.get(t.device);
-      const followedGoal = ev.type === 'goal' && p?.followedPlayers?.some(x => x.id === ev.playerId);
+      const followedGoal = ev.type === 'goal' && p?.followedPlayers?.some(x => x.id === ev.playerId || x.id === ev.sourcePlayerId);
       if (!p || (!followedGoal && !interested(p, f)) || (p.level ?? 1) < MIN_LEVEL[ev.type]) continue;
       const k = `${ev.fixture}:${ev.k}`;
       if (q('SELECT 1 FROM notif_sent WHERE device=? AND k=?', [t.device, k]).length) continue;
@@ -170,6 +170,10 @@ function start(app, { cached, q, db, save, todayStr, TZ, health }) {
             db.run('INSERT INTO notif_events(fixture,k,at) VALUES(?,?,?)', [id, ev.k, Date.now()]); S.detected++;
             // first sighting of a fixture (e.g. server restart / new favourite): seed history silently, only a fresh kickoff is sent
             if (!prev && !(ev.type === 'kickoff' && (f.fixture.status.elapsed ?? 0) <= 10)) continue;
+            if (resolveScorer && ev.type==='goal' && ev.playerId && [...subs.prefs.values()].some(p=>
+              p.followedPlayers?.some(x=>x.id>4e9 && (x.team===f.teams.home.id || x.team===f.teams.away.id)))) {
+              try { ev.sourcePlayerId=await resolveScorer(ev.playerId,f); } catch { /* keep the provider ID */ }
+            }
             fanout(ev, f, subs);
           }
           // Live Activity update/end on change only

@@ -350,7 +350,17 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   for (const route of ['/api/feed', '/api/insights/:id']) app.get(route, (_req, res) => res.status(503).json({ error: 'ANALYST_ENGINE_NOT_RESTORED' }));
   for (const route of ['/api/replay', '/api/replay/:id/:step']) app.get(route, (_req, res) => res.status(503).json({ error: 'REPLAY_RECORDINGS_NOT_RESTORED' }));
   if (pushEnabled && storageMode === 'persistent') {
-    require('./notify').start(app,{...storage,cached:(path,ttl)=>provider.get(path,ttl),todayStr:today,TZ});
+    const resolveScorer=schedules?.player && (async(player,fixture)=>{
+      for(const side of fixture.lineups || []) {
+        const entry=[...(side.startXI || []),...(side.substitutes || [])].find(p=>p.player?.id===player)?.player;
+        if(!entry?.name || !(entry.number>0)) continue;
+        // The roster adapter requires a unique name, shirt number, club and season match.
+        const bio=await schedules.player(player,{name:entry.name,number:entry.number,team:side.team.id,
+          season:fixture.league.season,league:fixture.league.id});
+        if(bio.player?.id===player && bio.player.sourceId>OFFSET) return bio.player.sourceId;
+      }
+    });
+    require('./notify').start(app,{...storage,cached:(path,ttl)=>provider.get(path,ttl),todayStr:today,TZ,resolveScorer});
   }
   for (const method of ['post', 'delete']) app[method](method === 'post' ? '/api/push/register' : '/api/push/:device', (_req, res) =>
     res.status(503).json({ error: 'PUSH_INTEGRATION_NOT_RESTORED' }));
