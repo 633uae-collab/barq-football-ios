@@ -2,7 +2,7 @@
 
 const { ServiceError } = require('./provider');
 const profiles = require('./player-profile');
-const {portraitIndex, officialPhoto} = require('./premier-portraits');
+const {portraitIndex, officialPlayer} = require('./premier-portraits');
 const identities = require('./schedule-identities.json');
 const OFFSET = 4_000_000_000;
 const base = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
@@ -265,8 +265,11 @@ class ScheduleFallback {
         this.portraits(slug === 'eng.1' ? 39 : null, season)
       ]);
       for (const player of squad.athletes || []) {
-        const photo = officialPhoto(photos, squad.team?.displayName, player.displayName);
-        if (!player.headshot?.href && photo) player.headshot = {href: photo};
+        const official=officialPlayer(photos,squad.team?.displayName,player.displayName);
+        if(official) {
+          player.fotiqAdvanced=official.advanced;
+          if(!player.headshot?.href) player.headshot={href:official.photo};
+        }
       }
       return squad;
     });

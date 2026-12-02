@@ -21,12 +21,17 @@ function portraitIndex(body, season) {
     for (const name of aliases) {
       if (!name.includes(' ')) continue;
       const key = clubs.get(p.team) + '/' + name;
-      index.set(key, index.has(key) ? null : 'https://resources.premierleague.com/premierleague25/photos/players/110x140/' + p.code + '.png');
+      const advanced={};
+      for(const [name,field] of [['xG','expected_goals'],['xA','expected_assists'],['minutes','minutes']]) {
+        if(p[field]!=null && /^\d+(\.\d+)?$/.test(String(p[field]))) advanced[name]=Number(p[field]);
+      }
+      index.set(key,index.has(key)?null:{photo:'https://resources.premierleague.com/premierleague25/photos/players/110x140/'+p.code+'.png',advanced});
     }
   }
   return index;
 }
-function officialPhoto(index, club, playerName) {
+function officialPlayer(index, club, playerName) {
   return index?.get(normalize(names.get(club) || club) + '/' + normalize(playerName)) || undefined;
 }
-module.exports = { portraitIndex, officialPhoto };
+function officialPhoto(index,club,playerName) { return officialPlayer(index,club,playerName)?.photo; }
+module.exports = {portraitIndex,officialPhoto,officialPlayer};

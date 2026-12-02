@@ -3,12 +3,12 @@ const {ServiceError} = require('./provider');
 const OFFSET = 4_000_000_000;
 const metrics = {apps:'appearances', minutes:'minutesPlayed', goals:'totalGoals', assists:'goalAssists',
   shots:'totalShots', sot:'shotsOnTarget', yellow:'yellowCards', red:'redCards', saves:'saves', tackles:'totalTackles',
-  keyPasses:'keyPasses', rating:'averageRating'};
+  keyPasses:'keyPasses', rating:'averageRating', dribbles:'successfulDribbles',accuracy:'passPercentage',penaltyScored:'penaltyKickGoals',penaltyMissed:'penaltyKickMissed'};
 function values(stats) {
   const result = {};
   for (const [key,name] of Object.entries(metrics)) {
     const value = stats.find(stat => stat.name === name)?.value;
-    if (Number.isFinite(value)) result[key] = key === 'rating' ? String(value) : value;
+    if (Number.isFinite(value)) result[key] = ['rating','accuracy'].includes(key) ? String(value) : value;
   }
   return result;
 }
@@ -67,12 +67,12 @@ async function playerProfile(s, requested, context, providers) {
     } catch { /* The verified biography remains available. */ }
   }
   const p=athlete || bio, club=athlete && team(roster.team);
-  const player={id:requested, sourceId:OFFSET+external, name:p.displayName, photo:p.headshot?.href || bio.headshot?.href || (requested < OFFSET ? `https://media.api-sports.io/football/players/${requested}.png` : undefined),
+  const player={id:requested, sourceId:OFFSET+external, birthDate:p.dateOfBirth || bio.dateOfBirth, name:p.displayName, photo:p.headshot?.href || bio.headshot?.href || (requested < OFFSET ? `https://media.api-sports.io/football/players/${requested}.png` : undefined),
     number:/^\d+$/.test(p.jersey) ? Number(p.jersey):undefined, position:p.position?.displayName, age:p.age,
     nationality:p.citizenship,height:p.displayHeight,weight:p.displayWeight, foot:p.preferredFoot?.displayName, team:club};
   const categories=athlete?.statistics?.splits?.categories;
   const stats=categories?.length && competition && club ? [{team:club,league:{id:competition.id,name:competition.name,season},
-    pos:p.position?.displayName,...values(categories.flatMap(c=>c.stats || []))}] : [];
+    pos:p.position?.displayName,...values(categories.flatMap(c=>c.stats || [])),...athlete.fotiqAdvanced}] : [];
   return {player,stats,season,source:'ESPN'};
 }
 module.exports={values,recentGames,playerProfile};

@@ -5,7 +5,7 @@ function fixture(f) {
     || !f.fixture.date || !Number.isInteger(f.fixture.timestamp) || !f.fixture.status?.short)
     throw new ServiceError('UPSTREAM_INVALID_FIXTURE');
   return { id: f.fixture.id, date: f.fixture.date, ts: f.fixture.timestamp,
-    status: f.fixture.status, venue: f.fixture.venue?.name ?? null, referee: f.fixture.referee,
+    status: f.fixture.status, periods: f.fixture.periods, venue: f.fixture.venue?.name ?? null, referee: f.fixture.referee,
     league: f.league, home: f.teams.home, away: f.teams.away, goals: f.goals || { home: null, away: null } };
 }
 function league(row) {
@@ -23,6 +23,7 @@ function playerStat(s) {
     goals: s.goals?.total, assists: s.goals?.assists, shots: s.shots?.total,
     sot: s.shots?.on, passes: s.passes?.total, keyPasses: s.passes?.key,
     dribbles: s.dribbles?.success, tackles: s.tackles?.total,
-    saves: s.goals?.saves, yellow: s.cards?.yellow, red: s.cards?.red };
+    saves: s.goals?.saves, accuracy: s.passes?.accuracy == null ? undefined : String(s.passes.accuracy),
+    penaltyScored: s.penalty?.scored, penaltyMissed: s.penalty?.missed, yellow: s.cards?.yellow, red: s.cards?.red };
 }
 module.exports = { fixture, league, topPlayer, playerStat };
