@@ -44,7 +44,15 @@ function games(data) {
 function publication(id) { return publications[id] || Object.values(publications).find(p=>p.canonicalId===id); }
 async function externalDossier(id,section,query) {
   const article=publication(id);
-  if (section==='updates') return {news:article?.news || [],injuries:article?.injuries,valuations:article?.valuations,heatmap:article?.heatmap};
+  if (section==='updates') {
+    const news=[...(article?.news || [])];
+    try {
+      const player=await require('./player-premier').premierRecord(id,null,null,cachedJSON,identity,require('./player-portraits'));
+      const e=player?.element;
+      if(e?.news && e.news_added) news.push({title:e.news,date:e.news_added,category:'news',source:'Premier League',url:'https://fantasy.premierleague.com/'});
+    } catch { /* Keep any dated and independently verified publications. */ }
+    return {news,injuries:article?.injuries,valuations:article?.valuations,heatmap:article?.heatmap};
+  }
   if (section==='honours' || section==='career') {
     const local=article?.[section] || [];
     try {
@@ -57,7 +65,19 @@ async function externalDossier(id,section,query) {
   if (!league || !Number.isInteger(year) || year<1900 || year>new Date().getUTCFullYear()+1) throw new ServiceError('PLAYER_SEASON_UNAVAILABLE',404);
   const log=await cachedJSON('https://site.web.api.espn.com/apis/common/v3/sports/soccer/'+league[1]+'/athletes/'+(id-OFFSET)+'/gamelog?season='+year,3600e3);
   if (!log.filters?.some(f=>f.name==='season' && Number(f.value)===year)) throw new ServiceError('PLAYER_SEASON_UNAVAILABLE',404);
-  return section==='matches' ? {matches:games(log)} : {seasons:(log.filters?.find(f=>f.name==='season')?.options || []).map(v=>Number(v.value)).filter(Number.isInteger)};
+  if(section==='matches') {
+    const matches=new Map(games(log).map(g=>[g.id,g]));
+    if(league[0]===39) try {
+      const premier=require('./player-premier');
+      const record=await premier.premierRecord(id,year,Number(query.team),cachedJSON,identity,require('./player-portraits'));
+      if(record) {
+        const history=await cachedJSON('https://fantasy.premierleague.com/api/element-summary/'+record.element.id+'/',1800e3);
+        for(const row of premier.appearances(record,history,identity)) matches.set(row.id,{...matches.get(row.id),...row});
+      }
+    } catch { /* Appearances published in the game log are still confirmed. */ }
+    return {matches:[...matches.values()].sort((a,b)=>Date.parse(b.date)-Date.parse(a.date)).slice(0,20)};
+  }
+  return {seasons:(log.filters?.find(f=>f.name==='season')?.options || []).map(v=>Number(v.value)).filter(Number.isInteger)};
 }
 module.exports={externalDossier,publication,games,cachedJSON};
 

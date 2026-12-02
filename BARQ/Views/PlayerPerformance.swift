@@ -202,7 +202,16 @@ struct PlayerPositionPitch: View {
                         }
                         let roles = [primary].compactMap { $0 } + secondary
                         ForEach(roles.indices,id:\.self) { i in
-                            if let p = spot(roles[i]) { Circle().fill(i == 0 ? Color.green : Color.mint.opacity(0.65)).overlay(Circle().stroke(.white,lineWidth:1)).frame(width:i == 0 ? 17 : 12,height:i == 0 ? 17 : 12).position(x:w*p.x,y:h*p.y) }
+                            if let p = spot(roles[i]) {
+                                let color = i == 0 ? Color.green : Color.mint.opacity(0.65)
+                                if ["مدافع","وسط","مهاجم"].contains(PlayerStyle.role(roles[i])) {
+                                    Capsule().fill(color.opacity(0.38)).overlay(Capsule().stroke(color,lineWidth:1))
+                                        .frame(width:w*0.77,height:17).position(x:w*0.5,y:h*p.y)
+                                } else {
+                                    Circle().fill(color).overlay(Circle().stroke(.white,lineWidth:1))
+                                        .frame(width:i == 0 ? 17 : 12,height:i == 0 ? 17 : 12).position(x:w*p.x,y:h*p.y)
+                                }
+                            }
                         }
                     }
                 }.frame(height:146)

@@ -68,6 +68,12 @@ final class LiveMatchReviewTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["المعلومات الشخصية"].waitForExistence(timeout: 15))
         sleep(3)
         shot(app, "09-overview")
+        let positions = app.staticTexts["مراكز اللاعب"].firstMatch
+        for _ in 0..<4 where !positions.isHittable { app.swipeUp(velocity:.slow) }
+        if positions.isHittable {
+            app.swipeUp(velocity:.slow)
+            shot(app, "15-positions")
+        }
         for (n, key) in ["stats","matches","career","honours","news"].enumerated() {
             let button = app.buttons["player-tab-" + key]
             for _ in 0..<5 where !button.isHittable {

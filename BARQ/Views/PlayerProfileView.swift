@@ -201,17 +201,23 @@ struct PlayerView: View {
         if season == nil { season = baseSeason; league = primary?.league?.id }
     }
     private func dossier(_ key: String, suffix: String = "") async throws -> PlayerDossier {
-        let path = "/api/player/\(playerId)/dossier/\(key)\(suffix)"
-        let data: PlayerDossier
-        do { data = try await API.shared.get(path, maxAge: retry == 0 ? 3600 : 0, attempts: 1) }
-        catch {
-            try Task.checkCancellation()
-            guard let cached: PlayerDossier = await API.shared.saved(path, after: error) else { throw error }
-            data = cached
+        var identities = [playerId]
+        if let external = p?.sourceId, external != playerId, external > 4_000_000_000 { identities.append(external) }
+        var lastError: Error = APIError.badResponse
+        for identity in identities {
+            let route = "/api/player/\(identity)/dossier/\(key)\(suffix)"
+            do {
+                let data: PlayerDossier = try await API.shared.get(route, maxAge: retry == 0 ? 3600 : 0, attempts: 1)
+                try Task.checkCancellation()
+                guard data.playerId == identity else { throw APIError.server("PLAYER_NOT_FOUND") }
+                return data
+            } catch {
+                try Task.checkCancellation()
+                if let saved: PlayerDossier = await API.shared.saved(route, after: error), saved.playerId == identity { return saved }
+                lastError = error
+            }
         }
-        try Task.checkCancellation()
-        guard data.playerId == playerId else { throw APIError.server("PLAYER_NOT_FOUND") }
-        return data
+        throw lastError
     }
     private func loadPane() async {
         busy = true; sectionError = nil
