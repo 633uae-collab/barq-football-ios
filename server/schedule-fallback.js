@@ -2,7 +2,7 @@
 
 const { ServiceError } = require('./provider');
 const profiles = require('./player-profile');
-const {portraitIndex, officialPlayer} = require('./premier-portraits');
+const {portraitIndex, officialPlayer, officialPhoto} = require('./premier-portraits');
 const identities = require('./schedule-identities.json');
 const OFFSET = 4_000_000_000;
 const base = 'https://site.api.espn.com/apis/site/v2/sports/soccer/';
@@ -119,13 +119,19 @@ function details(body, expected) {
   const ref = raw => [m.home, m.away].find(t => t.id === (identities.teams[raw?.id] || OFFSET + Number(raw?.id)));
   const events = [];
   for (const e of body.keyEvents || []) {
-    const type = e.type?.type || '';
-    const kind = e.scoringPlay ? 'Goal' : /card/.test(type) ? 'Card' : /substitution/.test(type) ? 'subst' : null;
-    const side = ref(e.team), clock = /^(\d+)'?(?:\+(\d+))?/.exec(e.clock?.displayValue || '');
-    if (!kind || !side || !clock) continue;
-    const names = (e.participants || []).map(p => p.athlete?.displayName);
-    events.push({ type: kind, detail: e.type.text, team: side, time: { elapsed: +clock[1], extra: clock[2] ? +clock[2] : undefined },
-      player: names[0] ? { name: names[0] } : undefined, assist: names[1] ? { name: names[1] } : undefined });
+    const type=e.type?.type || '', label=e.type?.text || '';
+    const description=[type,label,e.shortText].filter(Boolean).join(' ').toLowerCase();
+    const penalty=/penalty/.test(description) || /converts? the penalty|from the penalty spot/i.test(e.text || '');
+    const missed=penalty && /miss|saved|woodwork|off target/.test(description) && !e.scoringPlay;
+    const kind=e.scoringPlay || missed ? 'Goal' : /card/.test(type) ? 'Card' : /substitution/.test(type) ? 'subst' : null;
+    const side=ref(e.team),clock=/^(\d+)'?(?:\+(\d+))?/.exec(e.clock?.displayValue || '');
+    if(!kind || !side || !clock) continue;
+    const persons=(e.participants || []).map(p=>p.athlete).map(p=>p?.displayName ? {name:p.displayName,id:externalId(p.id)?OFFSET+Number(p.id):undefined}:undefined);
+    const confirmed=(e.text || '').split(/assisted by /i)[1];
+    const simplify=s=>String(s || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
+    const assist=persons[1] && (kind==='subst' || (kind==='Goal' && !penalty && confirmed && simplify(confirmed).startsWith(simplify(persons[1].name)))) ? persons[1]:undefined;
+    const detail=missed?'Missed Penalty':kind==='Goal' && penalty?'Penalty':label;
+    events.push({type:kind,detail,team:side,time:{elapsed:+clock[1],extra:clock[2]?+clock[2]:undefined},player:persons[0],assist});
   }
   const lineups = [];
   for (const r of body.rosters || []) {
@@ -247,16 +253,15 @@ class ScheduleFallback {
   }
   async portraits(leagueId, season) {
     if (!this.premierPortraits || leagueId !== 39 || !season) return;
-    return this.cached('portraits/' + season, 3600000, async () => {
-      try {
-        const response = await this.fetch('https://fantasy.premierleague.com/api/bootstrap-static/', {
-          redirect: 'error', signal: AbortSignal.timeout(3000)
+    try {
+      return await this.cached('portraits/' + season,3600000,async()=>{
+        const response=await this.fetch('https://fantasy.premierleague.com/api/bootstrap-static/',{
+          redirect:'error',signal:AbortSignal.timeout(12000)
         });
-        if (response.ok) return portraitIndex(await response.json(), season);
-        await response.body?.cancel();
-      } catch { /* A missing image must not block match or player information. */ }
-      return new Map();
-    });
+        if(!response.ok) { await response.body?.cancel(); throw unavailable(); }
+        return portraitIndex(await response.json(),season);
+      });
+    } catch { return new Map(); }
   }
   roster(slug, club, season) {
     return this.cached('roster/'+slug+'/'+club+'/'+season,3600000, async () => {
