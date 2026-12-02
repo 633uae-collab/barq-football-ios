@@ -157,10 +157,12 @@ jobs:
           /usr/libexec/PlistBuddy -c 'Add :provisioningProfiles:ae.barq.football.widgets string FOTIQ Internal 135.10 Widgets' "$opts"
           fingerprint=$(openssl x509 -in "$dir/apple.pem" -noout -fingerprint -sha1 | cut -d= -f2 | tr -d ':')
           test "${#fingerprint}" = 40
+          identity=$(security find-identity -v -p codesigning "$chain" | awk -F'"' -v hash="$fingerprint" 'index($0,hash) {print $2}')
+          test -n "$identity"
           /usr/libexec/PlistBuddy -c "Add :signingCertificate string $fingerprint" "$opts"
           archive="$RUNNER_TEMP/FOTIQ.xcarchive"
           xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -configuration Release -destination 'generic/platform=iOS' \
-            -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" \
+            -archivePath "$archive" archive DEVELOPMENT_TEAM="$APPLE_TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="$identity" \
             FOTIQ_API_BASE="$FOTIQ_API_BASE" CURRENT_PROJECT_VERSION=135.10 > "$RUNNER_TEMP/archive.log" 2>&1 || {
             grep -Ei 'error:|requires.*profile|failed to' "$RUNNER_TEMP/archive.log" | tail -15; exit 1;
           }
