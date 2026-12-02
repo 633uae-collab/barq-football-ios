@@ -125,13 +125,16 @@ function details(body, expected) {
     const side = ref(r.team), players = (r.roster || []).filter(p => p.athlete?.displayName);
     const format = p => ({ player: { name: p.athlete.displayName,
       id: externalId(p.athlete.id) ? OFFSET + Number(p.athlete.id) : undefined,
-      photo: externalId(p.athlete.id) ? (p.athlete.headshot?.href || p.media?.headshot?.href ||
-        `https://a.espncdn.com/i/headshots/soccer/players/full/${Number(p.athlete.id)}.png`) : undefined,
+      photo: externalId(p.athlete.id) ? (p.athlete.headshot?.href || p.media?.headshot?.href) : undefined,
       number: /^\d+$/.test(p.jersey) ? +p.jersey : undefined,
       pos: p.position?.abbreviation } });
     const starters = players.filter(p => p.starter === true);
     const grid = lineupGrid(starters, r.formation);
-    if (side && starters.length === 11) lineups.push({ team: side, formation: r.formation,
+    const manager = r.headCoach || r.coach || r.coaches?.find(c => c.isHeadCoach === true);
+    const coachName = manager?.displayName || manager?.fullName;
+    const coach = coachName ? { name: coachName, id: externalId(manager.id) ? OFFSET + Number(manager.id) : undefined,
+      photo: manager.headshot?.href } : undefined;
+    if (side && starters.length === 11) lineups.push({ team: side, formation: r.formation, coach,
       status: r.confirmed === false ? 'expected' : (r.confirmed === true || m.status.short !== 'NS' ? 'official' : undefined),
       startXI: starters.map(p => {
         const entry = format(p);
@@ -228,9 +231,9 @@ class ScheduleFallback {
         const value = name => stats.find(s => s.name === name && Number.isFinite(s.value))?.value;
         const apps = value('appearances');
         if (!(apps > 0)) continue;
-        const candidate = { id: OFFSET + id, name: athlete.displayName, apps, goals: value('totalGoals'),
+        const candidate = { id: OFFSET + id, name: athlete.displayName, number: /^\d+$/.test(athlete.jersey) ? Number(athlete.jersey) : undefined, apps, goals: value('totalGoals'),
           assists: value('goalAssists'), rating: value('averageRating'),
-          photo: athlete.headshot?.href || `https://a.espncdn.com/i/headshots/soccer/players/full/${id}.png` };
+          photo: athlete.headshot?.href };
         const score = p => position === 'attack' ? (p.goals ?? 0) : position === 'midfield' ? (p.assists ?? 0) : p.apps;
         const previous = leaders[position];
         if (!previous || score(candidate) > score(previous) || (score(candidate) === score(previous) && apps > previous.apps))

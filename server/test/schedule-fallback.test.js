@@ -69,3 +69,13 @@ test('quota cooldown is shared across paths, honours positive cache, and retries
   await assert.rejects(p.get('/leagues'), {code:'PLAN_LIMIT'}); await p.get('/teams', 120000);
   assert.equal(calls, 2); now += 60001; assert.deepEqual((await p.get('/fixtures')).data, [1]);
 });
+
+test('supplemental portraits require one same-shirt identity with the full surname', () => {
+  const { rosterPortrait } = require('../roster-portraits');
+  const person = {id: OFFSET + 90, name: 'Player Example', number: 7};
+  const primary = {id: 22, name: 'P. Example', number: 7, photo: 'photo/22'};
+  assert.equal(rosterPortrait(person, [primary]).photo, 'photo/22');
+  assert.equal(rosterPortrait(person, [primary, {...primary, id: 88}]).photo, undefined);
+  assert.equal(rosterPortrait(person, [{...primary, name: 'R. Example'}]).photo, undefined);
+  assert.equal(rosterPortrait(person, [{...primary, number: 9}]).photo, undefined);
+});

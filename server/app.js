@@ -3,6 +3,7 @@ const express = require('express');
 const { ServiceError } = require('./provider');
 const N = require('./normalize');
 const { OFFSET } = require('./schedule-fallback');
+const { rosterPortrait } = require('./roster-portraits');
 const TZ = 'Asia/Dubai';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: TZ }).format(new Date());
 const pathFor = (path, query) => path + '?' + new URLSearchParams(query);
@@ -51,12 +52,34 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     if (!year) throw new ServiceError('CURRENT_SEASON_UNAVAILABLE', 404);
     return year;
   };
+  const clubPhotos = async team => {
+    if (team >= OFFSET) return [];
+    try {
+      const squad = await get('/players/squads', { team }, 86400000);
+      return squad.data.find(entry => entry.team?.id === team)?.players || [];
+    } catch { return []; }
+  };
+  const loadSecondary = async (kind, id) => {
+    const result = await schedules[kind](id, today());
+    if (kind !== 'match' || !result.lineups?.length) return result;
+    const lineups = await Promise.all(result.lineups.map(async lineup => {
+      const club = await clubPhotos(lineup.team.id);
+      const enrich = entries => entries?.map(entry => ({ player: rosterPortrait(entry.player, club) }));
+      return { ...lineup, startXI: enrich(lineup.startXI), substitutes: enrich(lineup.substitutes) };
+    }));
+    return { ...result, lineups };
+  };
+  const secondaryLeaders = async (team, league, season) => {
+    const [data, club] = await Promise.all([schedules.leaders(team, league, season), clubPhotos(team)]);
+    return { ...data, leaders: Object.fromEntries(Object.entries(data.leaders).map(([role, p]) =>
+      [role, rosterPortrait(p, club)])) };
+  };
   // Secondary IDs must stay resolvable even after the primary provider recovers.
   if (schedules) app.use(async (req, res, next) => {
     if (req.method !== 'GET') return next();
     const route = /^\/api\/(match|team|league)\/([1-9]\d{0,9})\/?$/.exec(req.path);
     if (route && Number(route[2]) >= OFFSET) {
-      try { return res.json(await schedules[route[1]](Number(route[2]), today())); }
+      try { return res.json(await loadSecondary(route[1], Number(route[2]))); }
       catch { throw new ServiceError('SCHEDULE_UNAVAILABLE'); }
     }
     next();
@@ -122,7 +145,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       try { result = await get('/players', { team, league, season, page }, 21600000); }
       catch (error) {
         if (!schedules?.leaders || !(error instanceof ServiceError)) throw error;
-        return res.json(await schedules.leaders(team, league, season));
+        return res.json(await secondaryLeaders(team, league, season));
       }
       pages = Number.isInteger(result.pages) ? result.pages : 1;
       for (const entry of result.data) {
@@ -136,6 +159,14 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
         const old = leaders[position];
         if (!old || (item.rating ?? -1) > (old.rating ?? -1) ||
             (item.rating === old.rating && item.apps > old.apps)) leaders[position] = item;
+      }
+    }
+    if (Object.keys(leaders).length < 3 && schedules?.leaders) {
+      try {
+        const other = await secondaryLeaders(team, league, season);
+        return res.json({ team, league, season, leaders: { ...other.leaders, ...leaders } });
+      } catch (error) {
+        if (!Object.keys(leaders).length) throw error;
       }
     }
     res.json({ team, league, season, leaders });
@@ -281,7 +312,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       const route = /^\/api\/(match|team|league)\/([1-9]\d{0,9})\/?$/.exec(req.path);
       // A season-specific query must never return a different season's schedule.
       if (route && !(route[1] === 'league' && req.query.season !== undefined))
-        return res.json(await schedules[route[1]](Number(route[2]), today()));
+        return res.json(await loadSecondary(route[1], Number(route[2])));
     } catch { /* Preserve the primary error when the secondary cannot verify the schedule. */ }
     // Older iOS clients globally disable schedules on LOCAL_REQUEST_BUDGET until UTC midnight.
     // Only the primary provider is out of requests when the fallback is installed.
