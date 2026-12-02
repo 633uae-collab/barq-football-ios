@@ -43,6 +43,16 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads((root / (capture + ".json")).read_text())
             # Historical provider response, played back with the current receipt time.
             body["fetchedAt"] = datetime.now(timezone.utc).timestamp() * 1000
+        elif url.path.startswith("/review/api/player/4000231182"):
+            archive = json.loads((root / "real-profile-review.json").read_text())
+            section = url.path.rsplit("/",1)[-1]
+            if section == "4000231182":
+                body = archive["profile"]
+            elif section in archive:
+                body = dict(archive[section], playerId=4000231182)
+            else:
+                self.send_error(404)
+                return
         elif url.path == "/quota/api/fixtures":
             self.send_response(429)
             self.send_header("Content-Type", "application/json")

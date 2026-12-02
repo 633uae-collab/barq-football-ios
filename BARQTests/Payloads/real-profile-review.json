@@ -1,0 +1,328 @@
+{
+  "profile": {
+    "player": {
+      "id": 4000231182,
+      "sourceId": 4000231182,
+      "name": "Kai Havertz",
+      "photo": "https://resources.premierleague.com/premierleague25/photos/players/110x140/219847.png",
+      "number": 29,
+      "position": "Forward",
+      "age": 27,
+      "nationality": "Germany",
+      "height": "6' 4\"",
+      "weight": "183 lbs",
+      "team": {
+        "id": 42,
+        "name": "Arsenal",
+        "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+      },
+      "birthDate": "1999-06-11T07:00Z"
+    },
+    "stats": [
+      {
+        "team": {
+          "id": 42,
+          "name": "Arsenal",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+        },
+        "league": {
+          "id": 39,
+          "name": "English Premier League",
+          "season": 2026
+        },
+        "pos": "Forward",
+        "apps": 12,
+        "goals": 4,
+        "assists": 1,
+        "shots": 19,
+        "sot": 9,
+        "yellow": 1,
+        "red": 0,
+        "saves": 0
+      }
+    ],
+    "season": 2026,
+    "source": "ESPN"
+  },
+  "matches": {
+    "matches": [
+      {
+        "id": 4401915295,
+        "date": "2026-11-24T20:00:00.000+00:00",
+        "opponent": "Borussia Dortmund",
+        "opponentLogo": "https://a.espncdn.com/i/teamlogos/soccer/500/124.png",
+        "league": "UEFA Champions League",
+        "fixture": {
+          "id": 4401915295,
+          "date": "2026-11-24T20:00:00.000+00:00",
+          "ts": 1795550400,
+          "status": {
+            "short": "FT"
+          },
+          "league": {
+            "id": 2,
+            "name": "UEFA Champions League"
+          },
+          "home": {
+            "id": 42,
+            "name": "ARS",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+          },
+          "away": {
+            "id": 165,
+            "name": "Borussia Dortmund",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/124.png"
+          },
+          "goals": {
+            "home": 1,
+            "away": 1
+          }
+        },
+        "goals": 0,
+        "assists": 0
+      },
+      {
+        "id": 4401915381,
+        "date": "2026-11-04T20:00:00.000+00:00",
+        "opponent": "Slavia Prague",
+        "opponentLogo": "https://a.espncdn.com/i/teamlogos/soccer/500/494.png",
+        "league": "UEFA Champions League",
+        "fixture": {
+          "id": 4401915381,
+          "date": "2026-11-04T20:00:00.000+00:00",
+          "ts": 1793822400,
+          "status": {
+            "short": "FT"
+          },
+          "league": {
+            "id": 2,
+            "name": "UEFA Champions League"
+          },
+          "home": {
+            "id": 4000000494,
+            "name": "Slavia Prague",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/494.png"
+          },
+          "away": {
+            "id": 42,
+            "name": "ARS",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+          },
+          "goals": {
+            "home": 1,
+            "away": 2
+          }
+        },
+        "goals": 0,
+        "assists": 0
+      },
+      {
+        "id": 4401915312,
+        "date": "2026-10-21T19:00:00.000+00:00",
+        "opponent": "Bayern München",
+        "opponentLogo": "https://a.espncdn.com/i/teamlogos/soccer/500/132.png",
+        "league": "UEFA Champions League",
+        "fixture": {
+          "id": 4401915312,
+          "date": "2026-10-21T19:00:00.000+00:00",
+          "ts": 1792609200,
+          "status": {
+            "short": "FT"
+          },
+          "league": {
+            "id": 2,
+            "name": "UEFA Champions League"
+          },
+          "home": {
+            "id": 157,
+            "name": "Bayern München",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/132.png"
+          },
+          "away": {
+            "id": 42,
+            "name": "ARS",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+          },
+          "goals": {
+            "home": 2,
+            "away": 2
+          }
+        },
+        "goals": 0,
+        "assists": 0
+      },
+      {
+        "id": 4401915417,
+        "date": "2026-10-13T19:00:00.000+00:00",
+        "opponent": "Lille",
+        "opponentLogo": "https://a.espncdn.com/i/teamlogos/soccer/500/166.png",
+        "league": "UEFA Champions League",
+        "fixture": {
+          "id": 4401915417,
+          "date": "2026-10-13T19:00:00.000+00:00",
+          "ts": 1791918000,
+          "status": {
+            "short": "FT"
+          },
+          "league": {
+            "id": 2,
+            "name": "UEFA Champions League"
+          },
+          "home": {
+            "id": 42,
+            "name": "ARS",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+          },
+          "away": {
+            "id": 79,
+            "name": "Lille",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/166.png"
+          },
+          "goals": {
+            "home": 3,
+            "away": 0
+          }
+        },
+        "goals": 0,
+        "assists": 1
+      },
+      {
+        "id": 4401915423,
+        "date": "2026-09-09T19:00:00.000+00:00",
+        "opponent": "Napoli",
+        "opponentLogo": "https://a.espncdn.com/i/teamlogos/soccer/500/114.png",
+        "league": "UEFA Champions League",
+        "fixture": {
+          "id": 4401915423,
+          "date": "2026-09-09T19:00:00.000+00:00",
+          "ts": 1788980400,
+          "status": {
+            "short": "FT"
+          },
+          "league": {
+            "id": 2,
+            "name": "UEFA Champions League"
+          },
+          "home": {
+            "id": 492,
+            "name": "Napoli",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/114.png"
+          },
+          "away": {
+            "id": 42,
+            "name": "ARS",
+            "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+          },
+          "goals": {
+            "home": 0,
+            "away": 1
+          }
+        },
+        "goals": 0,
+        "assists": 0
+      }
+    ]
+  },
+  "career": {
+    "career": [
+      {
+        "team": {
+          "id": 168,
+          "name": "Bayer Leverkusen",
+          "logo": "https://media.api-sports.io/football/teams/168.png"
+        },
+        "seasons": [
+          2016,
+          2020
+        ],
+        "national": false
+      },
+      {
+        "team": {
+          "id": 49,
+          "name": "Chelsea",
+          "logo": "https://media.api-sports.io/football/teams/49.png"
+        },
+        "seasons": [
+          2020,
+          2023
+        ],
+        "national": false,
+        "arrivals": [
+          {
+            "type": "انتقال دائم",
+            "date": "2020"
+          }
+        ]
+      },
+      {
+        "team": {
+          "id": 42,
+          "name": "Arsenal",
+          "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
+        },
+        "seasons": [
+          2023
+        ],
+        "national": false,
+        "arrivals": [
+          {
+            "type": "انتقال دائم",
+            "date": "2023-06-28"
+          }
+        ]
+      }
+    ]
+  },
+  "honours": {
+    "honours": [
+      {
+        "name": "UEFA Champions League",
+        "seasons": [
+          "2020/21"
+        ]
+      },
+      {
+        "name": "UEFA Super Cup",
+        "seasons": [
+          "2021"
+        ]
+      },
+      {
+        "name": "FIFA Club World Cup",
+        "seasons": [
+          "2021"
+        ]
+      }
+    ]
+  },
+  "updates": {
+    "news": [
+      {
+        "category": "transfer",
+        "date": "2023-06-28",
+        "title": "هافرتز ينتقل من تشيلسي إلى أرسنال",
+        "source": "Chelsea FC",
+        "url": "https://www.chelseafc.com/en/news/article/havertz-leaves-for-arsenal"
+      },
+      {
+        "category": "quote",
+        "date": "2023-06-28",
+        "title": "هافرتز يصف انضمامه إلى أرسنال بأنه خطوة مثيرة في مسيرته",
+        "source": "Premier League",
+        "url": "https://www.premierleague.com/en/news/3559853"
+      }
+    ]
+  },
+  "seasons": {
+    "seasons": [
+      2026,
+      2025,
+      2024,
+      2023,
+      2022,
+      2021,
+      2020
+    ]
+  }
+}

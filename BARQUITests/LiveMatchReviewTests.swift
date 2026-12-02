@@ -47,6 +47,29 @@ final class LiveMatchReviewTests: XCTestCase {
         shot(app, "03-break")
     }
 
+    func testPlayerSections() {
+        let app = XCUIApplication.fotiq()
+        app.launchArguments = ["-screen", "player", "-id", "4000231182", "-lang", "ar",
+                               "-apiOverride", "https://127.0.0.1:8443/review"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["player-profile-name"].waitForExistence(timeout: 30))
+        XCTAssertTrue(app.staticTexts["المعلومات الشخصية"].waitForExistence(timeout: 15))
+        sleep(3)
+        shot(app, "09-overview")
+        for (n, key) in ["stats","matches","career","honours","news"].enumerated() {
+            let button = app.buttons["player-tab-" + key]
+            for _ in 0..<5 where !button.isHittable {
+                app.scrollViews.containing(.button, identifier: "player-tab-overview").firstMatch.swipeRight()
+            }
+            XCTAssertTrue(button.isHittable)
+            button.tap()
+            let text = ["المشاركات","Borussia Dortmund","Chelsea","UEFA Champions League","هافرتز ينتقل من تشيلسي إلى أرسنال"][n]
+            XCTAssertTrue(app.staticTexts[text].firstMatch.waitForExistence(timeout: 15))
+            sleep(n == 3 ? 5 : 2)
+            shot(app, "\(10 + n)-" + key)
+        }
+    }
+
     func testHomeLineup() { lineup(away: false) }
     func testAwayLineup() { lineup(away: true) }
 

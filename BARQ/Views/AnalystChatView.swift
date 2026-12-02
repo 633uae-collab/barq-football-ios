@@ -1,6 +1,9 @@
 import SwiftUI
 
 struct AnalystChatView: View {
+    var playerContext: AnalystContext? = nil
+    var playerName: String? = nil
+    @State private var startedPlayerChat = false
     @Environment(\.scenePhase) private var scenePhase
     @State private var welcome: AnalystWelcome?
     @State private var welcomeError: String?
@@ -67,7 +70,17 @@ struct AnalystChatView: View {
             .onChange(of: sending) { _, value in if !value { withAnimation { scroll.scrollTo("chat-bottom", anchor: .bottom) } } }
             .onChange(of: archive.selectedID) { _, _ in scroll.scrollTo("chat-bottom", anchor: .bottom) }
         }
-        .onAppear { visible = true }
+        .onAppear {
+            visible = true
+            if let playerContext, !startedPlayerChat {
+                startedPlayerChat = true
+                archive.newConversation()
+                if let index = archive.conversations.firstIndex(where: { $0.id == archive.selectedID }) {
+                    archive.setContext(playerContext, at: index)
+                }
+                if let playerName { question = en ? "How is \(playerName) performing?" : "كيف تقيّم أداء \(playerName)؟" }
+            }
+        }
         .onDisappear { visible = false }
         .onFootballReconnect { if welcomeError != nil { welcomeAttempt += 1 } }
         .task(id: "\(welcomeAttempt)-\(visible)-\(scenePhase == .active)-\(archive.current.turns.isEmpty)-\(en)") {

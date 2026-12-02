@@ -20,9 +20,10 @@ function topPlayer(row) {
 function playerStat(s) {
   return { team: s.team, league: s.league, apps: s.games?.appearences, minutes: s.games?.minutes,
     rating: s.games?.rating == null ? null : String(s.games.rating), pos: s.games?.position,
-    goals: s.goals?.total ?? 0, assists: s.goals?.assists ?? 0, shots: s.shots?.total ?? 0,
-    sot: s.shots?.on ?? 0, passes: s.passes?.total ?? 0, keyPasses: s.passes?.key ?? 0,
-    dribbles: s.dribbles?.success ?? 0, tackles: s.tackles?.total ?? 0,
-    yellow: s.cards?.yellow ?? 0, red: s.cards?.red ?? 0 };
+    goals: s.goals?.total, assists: s.goals?.assists, shots: s.shots?.total,
+    sot: s.shots?.on, passes: s.passes?.total, keyPasses: s.passes?.key,
+    dribbles: s.dribbles?.success, tackles: s.tackles?.total,
+    saves: s.goals?.saves, accuracy: s.passes?.accuracy == null ? undefined : String(s.passes.accuracy),
+    penaltyScored: s.penalty?.scored, penaltyMissed: s.penalty?.missed, yellow: s.cards?.yellow, red: s.cards?.red };
 }
 module.exports = { fixture, league, topPlayer, playerStat };

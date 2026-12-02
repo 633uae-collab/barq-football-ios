@@ -54,6 +54,10 @@ struct AnalystConversation: Codable, Identifiable {
         conversations.insert(conversation, at: 0); selectedID = conversation.id
         save()
     }
+    func setContext(_ context: AnalystContext, at index: Int) {
+        conversations[index].context = context
+        save()
+    }
     func append(_ turn: AnalystTurn, context: AnalystContext) {
         guard let i = conversations.firstIndex(where: { $0.id == selectedID }) else { return }
         conversations[i].turns.append(turn); conversations[i].context = context; save()

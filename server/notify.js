@@ -26,7 +26,7 @@ function detect(prev, f) {
   for (const e of f.events || []) {
     const t = `${e.time?.elapsed ?? 0}${e.time?.extra ? '+' + e.time.extra : ''}'`;
     if (e.type === 'Goal' && e.detail !== 'Missed Penalty') {
-      out.push({ type: 'goal', k: `goal:${e.team?.id}:${e.player?.id ?? e.player?.name}:${e.time?.elapsed}:${e.time?.extra ?? 0}`,
+      out.push({ type: 'goal', playerId: e.player?.id, k: `goal:${e.team?.id}:${e.player?.id ?? e.player?.name}:${e.time?.elapsed}:${e.time?.extra ?? 0}`,
         title: `هدف ${t} · ${H} ${sc} ${A}`, body: `${e.player?.name || e.team?.name || ''}${e.detail === 'Own Goal' ? ' (عكسي)' : e.detail === 'Penalty' ? ' (جزاء)' : ''} · ${e.team?.name}` });
     }
     if (e.type === 'Card' && /Red/i.test(e.detail || '')) {
@@ -98,7 +98,8 @@ function start(app, { cached, q, db, save, todayStr, TZ, health }) {
     for (const t of subs.toks) {
       if (t.kind !== 'apns') continue;
       const p = subs.prefs.get(t.device);
-      if (!interested(p, f) || (p.level ?? 1) < MIN_LEVEL[ev.type]) continue;
+      const followedGoal = ev.type === 'goal' && p?.followedPlayers?.some(x => x.id === ev.playerId);
+      if (!p || (!followedGoal && !interested(p, f)) || (p.level ?? 1) < MIN_LEVEL[ev.type]) continue;
       const k = `${ev.fixture}:${ev.k}`;
       if (q('SELECT 1 FROM notif_sent WHERE device=? AND k=?', [t.device, k]).length) continue;
       db.run('INSERT INTO notif_sent(device,k,at) VALUES(?,?,?)', [t.device, k, Date.now()]);
@@ -114,7 +115,7 @@ function start(app, { cached, q, db, save, todayStr, TZ, health }) {
     try {
       const subs = subscribers();
       const r = await cached(`/fixtures?date=${todayStr()}&timezone=${encodeURIComponent(TZ)}`, 20e3); // shared with app + analyst
-      const watch = r.data.filter(f => [...subs.prefs.values()].some(p => interested(p, f)) || subs.toks.some(t => t.fixture === f.fixture.id));
+      const watch = r.data.filter(f => [...subs.prefs.values()].some(p => interested(p, f) || p.followedPlayers?.some(x => x.team === f.teams.home.id || x.team === f.teams.away.id)) || subs.toks.some(t => t.fixture === f.fixture.id));
       const active = watch.filter(f => LIVE.has(f.fixture.status.short) || DONE.has(f.fixture.status.short));
       S.watched = watch.length;
       for (let i = 0; i < active.length; i += 20) {

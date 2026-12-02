@@ -8,6 +8,7 @@ enum ThemeMode: String, CaseIterable, Codable { case system, dark, light }
 final class AppStore {
     static let accents: [(String, Color)] = [("fotiq", Color("BrandGreen")), ("blue", .blue), ("cyan", .cyan), ("green", .green), ("orange", .orange), ("pink", .pink), ("purple", .purple)]
 
+    var followedPlayers: [PlayerFollow] { didSet { save() } }
     var favTeams: [TeamRef] { didSet { save() } }
     var favLeagues: [Int] { didSet { save() } }
     private(set) var competitionsByID: [Int: LeagueMeta]
@@ -51,6 +52,7 @@ final class AppStore {
             if let backup = d.data(forKey: k + ".backup"), let v = try? JSONDecoder().decode(T.self, from: backup) { return v }
             return def
         }
+        followedPlayers = load("followedPlayers", [])
         favTeams = ClubDirectory.unique(load("favTeams", [TeamRef]()))
         let bundled = Dictionary(ClubDirectory.snapshot.competitions.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let cached: [Int: LeagueMeta] = load("competitionDirectory", [:])
@@ -103,6 +105,7 @@ final class AppStore {
             d.set(data, forKey: key + ".backup")
             d.set(data, forKey: key)
         }
+        persist(followedPlayers, "followedPlayers")
         persist(favTeams, "favTeams")
         persist(favLeagues, "favLeagues")
         persist(savedMatches, "savedMatches")
@@ -113,14 +116,14 @@ final class AppStore {
         d.set(alertDensity, forKey: "alertDensity")
         d.set(lang, forKey: "lang")
         d.set(tz, forKey: "tz")
-        let snapshot = PrefsPayload(favTeams: favTeams.map(\.id), favLeagues: favLeagues, saved: savedMatches, muted: mutedTeams, level: alertDensity)
+        let snapshot = PrefsPayload(favTeams: favTeams.map(\.id), favLeagues: favLeagues, saved: savedMatches, muted: mutedTeams, level: alertDensity, followedPlayers: followedPlayers)
         outbox.enqueue(device: deviceId, payload: snapshot)
         if syncEnabled { Task { await PreferencesSync.shared.flush() } }
     }
 }
 
 /// Matches backend catalog.js prefs (favTeams/saved/muted/level) used by the server push system (notify.js).
-struct PrefsPayload: Codable { var favTeams: [Int]; var favLeagues: [Int]; var saved: [Int]; var muted: [Int] = []; var level: Int = 1 }
+struct PrefsPayload: Codable { var favTeams: [Int]; var favLeagues: [Int]; var saved: [Int]; var muted: [Int] = []; var level: Int = 1; var followedPlayers: [PlayerFollow]? = nil }
 
 /// Shared favorite haptic: light impact only when a favorite is ADDED (removing is silent). Needs a real iPhone to feel.
 enum Haptics {

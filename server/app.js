@@ -110,6 +110,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
         type: t.type, in: t.teams?.in || {}, out: t.teams?.out || {} }))),
       stale: [info, next, last, squad, transfers].some(r => r.stale) });
   });
+  require('./player-dossier').registerPlayerDossier(app, get, id);
   app.get('/api/player/:id', async (req, res) => {
     const player = id(req.params.id);
     let season = req.query.season;
@@ -149,7 +150,10 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
         throw new ServiceError('INVALID_PREFERENCES', 400);
     }
     if (![0, 1, 2].includes(b.level)) throw new ServiceError('INVALID_PREFERENCES', 400);
+    if (b.followedPlayers != null && (!Array.isArray(b.followedPlayers) || b.followedPlayers.length > 500 ||
+        b.followedPlayers.some(x => !Number.isSafeInteger(x.id) || x.id <= 0 || (x.team != null && (!Number.isSafeInteger(x.team) || x.team <= 0))))) throw new ServiceError('INVALID_PREFERENCES',400);
     const body = Object.fromEntries(['favTeams', 'favLeagues', 'saved', 'muted', 'level'].map(k => [k, b[k]]));
+    if (Array.isArray(b.followedPlayers)) body.followedPlayers = b.followedPlayers.map(({id,team})=>({id,team}));
     storage.db.run('INSERT INTO prefs(device,body,at) VALUES(?,?,?) ON CONFLICT(device) DO UPDATE SET body=excluded.body,at=excluded.at',
       [req.params.device, JSON.stringify(body), Date.now()]);
     res.json({ ok: true });

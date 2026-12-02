@@ -298,6 +298,8 @@ struct TeamResponse: Codable {
 }
 struct PlayerInfo: Codable, Hashable {
     var id: Int; var name: String; var firstname: String?; var lastname: String?; var age: Int?
+    struct Birth: Codable, Hashable { var date: String? }
+    var birth: Birth?; var birthDate: String?; var additionalPositions: [String]?
     var nationality: String?; var height: String?; var weight: String?; var photo: String?
     var foot: String?; var number: Int?; var position: String?; var team: TeamRef?; var sourceId: Int?
 }
@@ -309,11 +311,26 @@ struct PlayerSeasonStat: Codable, Hashable {
     var team: LooseRef?; var league: LooseRef?
     var apps: Int?; var minutes: Int?; var rating: String?; var pos: String?
     var goals: Int?; var assists: Int?; var shots: Int?; var sot: Int?; var passes: Int?; var keyPasses: Int?
+    var accuracy: String?; var xG: Double?; var xA: Double?; var penaltyScored: Int?; var penaltyMissed: Int?
     var dribbles: Int?; var tackles: Int?; var yellow: Int?; var red: Int?; var saves: Int?
+}
+struct PlayerFollow: Codable, Hashable { let id: Int; let team: Int? }
+struct PlayerDossier: Decodable {
+    struct Stint: Decodable { var team: LooseRef; var seasons: [Int]; var national: Bool?; var arrivals: [Arrival]?; var apps: Int?; var goals: Int?; var assists: Int? }
+    struct Arrival: Decodable { var date: String?; var type: String? }
+    struct Honour: Decodable { var name: String; var country: String?; var seasons: [String]; var individual: Bool? }
+    struct Update: Decodable { var title: String; var date: String; var category: String; var detail: String?; var source: String; var url: String? }
+    struct Injury: Decodable { var type: String; var start: String; var end: String?; var confirmedReturn: String? }
+    struct Valuation: Decodable { var year: Int; var value: Double; var currency: String }
+    struct HeatPoint: Decodable { var x: Double; var y: Double; var weight: Double }
+    var playerId: Int
+    var seasons: [Int]?; var career: [Stint]?; var honours: [Honour]?
+    var news: [Update]?; var injuries: [Injury]?; var valuations: [Valuation]?; var heatmap: [HeatPoint]?
+    var matches: [PlayerAppearance]?
 }
 struct PlayerResponse: Codable { var player: PlayerInfo?; var stats: [PlayerSeasonStat]?; var season: Int? }
 struct PlayerAppearance: Codable, Identifiable {
-    var id: Int; var date: String; var opponent: String; var league: String?
+    var id: Int; var date: String; var opponent: String; var league: String?; var fixture: Fixture?; var starter: Bool?; var opponentLogo: String?
     var minutes: Int?; var goals: Int?; var assists: Int?; var rating: String?
 }
 struct PlayerAppearances: Codable { var matches: [PlayerAppearance] }
