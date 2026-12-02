@@ -195,10 +195,17 @@ class ScheduleFallback {
     if (!external) throw unavailable();
     return this.cached('team/' + id, 60000, async () => {
       const path = 'all/teams/' + external + '/schedule';
-      const [upcoming, recent] = await Promise.all([this.read(path + '?fixture=true'), this.read(path)]);
-      const club = team(upcoming.team);
-      if (club?.id !== id || team(recent.team)?.id !== id) throw unavailable();
-      const filtered = [...rows(upcoming), ...rows(recent)].filter(m => m.home.id === id || m.away.id === id);
+      const responses = await Promise.allSettled([path + '?fixture=true', path].map(async url => {
+        const data = await this.read(url);
+        const club = team(data?.team);
+        if (club?.id !== id) throw unavailable();
+        return { club, matches: rows(data) };
+      }));
+      const boards = responses.map(r => r.status === 'fulfilled' ? r.value : null);
+      const club = boards.find(Boolean)?.club;
+      if (!club) throw unavailable();
+      const missing = ['next', 'last'].filter((key, i) => !boards[i]);
+      const filtered = boards.filter(Boolean).flatMap(b => b.matches).filter(m => m.home.id === id || m.away.id === id);
       const { next, last } = lists(filtered);
       let squad;
       const competition = filtered.map(f => f.league).find(l => leagueById.has(l.id) && l.season);
@@ -211,9 +218,11 @@ class ScheduleFallback {
               number: /^\d+$/.test(a.jersey) ? Number(a.jersey) : undefined, pos: a.position?.displayName
             }));
           }
-        } catch { /* Keep the club and its matches available. */ }
+        } catch { missing.push('squad'); }
       }
-      return { team: club, next: next.slice(0, 10), last: last.slice(0, 10), squad, ...this.meta() };
+      return { team: club, next: next.slice(0, 10), last: last.slice(0, 10), squad,
+        squadLeague: squad ? competition : undefined, missing,
+        unpublished: ['transfers', ...(!squad && !missing.includes('squad') ? ['squad'] : [])], ...this.meta() };
     });
   }
   async league(id, day) {

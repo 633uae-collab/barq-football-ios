@@ -95,3 +95,14 @@ test('official portraits resolve compound names only within an unambiguous club 
   source.elements.push({...player, code: 200, photo: '200.jpg', second_name: 'Silva Magalhães'});
   assert.equal(officialPhoto(portraitIndex(source, 2026), 'Arsenal', 'Gabriel Magalhães'), undefined);
 });
+
+test('one failed club schedule leaves the other verified section available', async () => {
+  const fallback = new ScheduleFallback({fetchImpl: async url =>
+    url.endsWith('?fixture=true') ? Response.json({team: arsenal, events: [event()]}) : new Response(null, {status: 503})
+  });
+  const result = await fallback.team(42);
+  assert.equal(result.team.id, 42);
+  assert.deepEqual(result.next.map(m => m.id), [1557489]);
+  assert.ok(result.missing.includes('last'));
+  assert.ok(!result.missing.includes('next'));
+});
