@@ -3,7 +3,7 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const appId = '6840616070';
-const buildNumber = '135.10';
+const buildNumber = '135.11';
 const origin = 'https://api.appstoreconnect.apple.com';
 const emailDigest = 'e7c2eacefeed42cccb92794f65823d179b0037fcc3624c8086bf2b60679d9d1a';
 const key = process.env.ASC_KEY_P8 ? createPrivateKey(process.env.ASC_KEY_P8) : null;
@@ -71,7 +71,7 @@ async function distributionMaterials() {
   console.log('Waiting for distribution certificate matching this runner’s CSR');
   let cert = await matchingDistributionCert();
   if (!cert) {
-    const csrContent = readFileSync(directory + '/FOTIQ-135-10.certSigningRequest', 'utf8');
+    const csrContent = readFileSync(directory + '/FOTIQ-135-11.certSigningRequest', 'utf8');
     try {
       await api('/v1/certificates', {data: {type: 'certificates', attributes: {certificateType: 'IOS_DISTRIBUTION', csrContent}}});
     } catch (error) {
@@ -91,7 +91,7 @@ async function distributionMaterials() {
     const ids = await list('/v1/bundleIds?filter[identifier]=' + bundle);
     const target = ids.find(b => b.attributes.identifier === bundle);
     if (!target) throw new Error('Missing Apple bundle registration for ' + bundle);
-    const name = 'FOTIQ Internal 135.10 ' + suffix;
+    const name = 'FOTIQ Internal 135.11 ' + suffix;
     const query = '/v1/profiles?filter[name]=' + encodeURIComponent(name) + '&include=certificates,bundleId';
     async function matchingProfile() {
       const result = await api(query);
