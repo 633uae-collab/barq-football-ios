@@ -1,6 +1,7 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "لم يذكر مصدر المباراة اسم المدرب" : {"localizations":{"en":{"stringUnit":{"state":"translated","value":"Coach not listed on the match sheet"}}}},
     "صورة المدرب" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Coach photo"}}}},
     "صورة اللاعب" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Player photo"}}}},
     "الصورة غير متوفرة" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Photo unavailable"}}}},

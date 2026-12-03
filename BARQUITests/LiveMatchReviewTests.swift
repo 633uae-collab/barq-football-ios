@@ -2,11 +2,11 @@ import XCTest
 import Vision
 
 final class LiveMatchReviewTests: XCTestCase {
-    private func open(_ id: Int, language: String = "ar") -> XCUIApplication {
+    private func open(_ id: Int, language: String = "ar", endpoint: String = "https://127.0.0.1:8443/review") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication.fotiq()
         app.launchArguments = ["-screen", "match", "-id", String(id), "-lang", language,
-                               "-apiOverride", "https://127.0.0.1:8443/review"]
+                               "-apiOverride", endpoint]
         app.launch()
         XCTAssertTrue(app.buttons["match-tab-details"].waitForExistence(timeout: 40))
         return app
@@ -165,6 +165,39 @@ final class LiveMatchReviewTests: XCTestCase {
         for _ in 0..<3 where !coach.isHittable { english.swipeUp(velocity: .slow) }
         XCTAssertEqual(coach.label, "Andoni Iraola")
         shot(english, "24-english-lineup")
+    }
+
+    func testPublishedMatchTeamSheets() {
+        let endpoint = "https://barq-football-ios.onrender.com"
+        let app = open(1557453, endpoint: endpoint)
+        app.buttons["match-tab-lineups"].tap()
+        for away in [false, true] {
+            let side = away ? "أرسنال" : "ليفربول"
+            let team = app.segmentedControls.buttons[side]
+            for _ in 0..<6 where !team.isHittable { app.swipeDown(velocity: .slow) }
+            XCTAssertTrue(team.isHittable)
+            team.tap()
+            let starterIDs = away ? ["19465","4000196176"] : ["280","4000196876"]
+            func person(_ prefix: String, _ ids: [String]) -> XCUIElement {
+                app.descendants(matching: .any).matching(NSPredicate(format: "identifier IN %@", ids.map { prefix + $0 })).firstMatch
+            }
+            assertPlayerPhoto(person("lineup-player-", starterIDs))
+            let scroll = app.scrollViews.firstMatch
+            let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.66))
+            let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.43))
+            from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
+            shot(app, away ? "27-published-arsenal-pitch" : "25-published-liverpool-pitch")
+            let coach = app.staticTexts["lineup-coach-name"]
+            for _ in 0..<5 where !coach.isHittable { app.swipeUp(velocity: .slow) }
+            XCTAssertEqual(coach.label, away ? "ميكيل أرتيتا" : "أندوني إيراولا")
+            let photo = app.descendants(matching: .any)[away ? "portrait-pixels-coach-7248" : "portrait-pixels-coach-2108"].firstMatch
+            XCTAssertTrue(photo.waitForExistence(timeout: 30))
+            let subIDs = away ? ["47315","4000169532"] : ["452685","4000226177"]
+            let sub = person("lineup-sub-", subIDs)
+            for _ in 0..<4 where !sub.isHittable { app.swipeUp(velocity: .slow) }
+            assertPlayerPhoto(sub)
+            shot(app, away ? "28-published-arsenal-bench" : "26-published-liverpool-bench")
+        }
     }
 
     func testHomeLineup() { lineup(away: false) }

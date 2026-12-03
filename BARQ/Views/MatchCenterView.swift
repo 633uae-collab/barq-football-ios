@@ -161,7 +161,10 @@ struct MatchCenterView: View {
             }
         } catch {
             guard !Task.isCancelled else { return }
-            if d == nil && !replay { d = await API.shared.saved(path, after: error) }
+            if d == nil && !replay, var saved: MatchDetail = await API.shared.saved(path, after: error) {
+                saved.resolveLineupPhotos()
+                d = saved
+            }
             self.error = error.localizedDescription
         }
     }
@@ -521,32 +524,7 @@ struct LineupSection: View {
                     Spacer()
                 }
                 Pitch(players: l.startXI.map(\.player), formation: l.formation, team: l.team, fixture: fixture)
-                if let coach = l.coach, coach.id != nil || coach.name?.isEmpty == false {
-                    let name = coach.name ?? ""
-                    GlassCard {
-                        HStack(spacing: 12) {
-                            let iraola = coach.id == 2108 && name.caseInsensitiveCompare("Andoni Iraola") == .orderedSame
-                            Group {
-                                if iraola {
-                                    Image("Coach2108").resizable().scaledToFill().frame(width:48,height:48).clipShape(Circle())
-                                        .accessibilityLabel(Text("صورة المدرب"))
-                                        .accessibilityIdentifier("portrait-pixels-coach-2108")
-                                } else {
-                                    PlayerPortrait(id: coach.id, photo: coach.photo, size: 48, circle: true, role: .coach)
-                                }
-                            }.background(.primary.opacity(0.07), in: Circle())
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("المدرب").font(.caption).foregroundStyle(.secondary)
-                                if !name.isEmpty {
-                                    Text(verbatim: FootballNames.label(.coach,coach.id,name)).font(.subheadline.bold()).accessibilityIdentifier("lineup-coach-name")
-                                }
-                                if iraola, let source = URL(string:"https://commons.wikimedia.org/wiki/File:Andoni_Iraola_in_a_press_conference_for_AFC_Bournemouth,_2026_(cropped).webp") {
-                                    Link("AFC Bournemouth · CC BY 4.0",destination:source).font(.caption2).foregroundStyle(.secondary)
-                                }
-                            }
-                        }
-                    }
-                }
+                coachCard(l.coach)
                 if let subs = l.substitutes, !subs.isEmpty {
                     GlassCard {
                         VStack(alignment: .leading, spacing: 10) {
@@ -580,6 +558,36 @@ struct LineupSection: View {
                 }
             }
         } else { EmptyState(symbol: "sportscourt", title: "التشكيلة لم تُعلن بعد") }
+    }
+
+    private func coachCard(_ coach: NamedRef?) -> some View {
+        let name = coach?.name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let iraola = coach?.id == 2108 && name.caseInsensitiveCompare("Andoni Iraola") == .orderedSame
+        return GlassCard {
+            HStack(spacing: 12) {
+                Group {
+                    if iraola {
+                        Image("Coach2108").resizable().scaledToFill().frame(width: 48, height: 48).clipShape(Circle())
+                            .accessibilityLabel(Text("صورة المدرب"))
+                            .accessibilityIdentifier("portrait-pixels-coach-2108")
+                    } else {
+                        PlayerPortrait(id: coach?.id, photo: coach?.photo, size: 48, circle: true, role: .coach)
+                    }
+                }.background(.primary.opacity(0.07), in: Circle())
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("المدرب").font(.caption).foregroundStyle(.secondary)
+                    if name.isEmpty {
+                        Text("لم يذكر مصدر المباراة اسم المدرب").font(.caption)
+                    } else {
+                        Text(verbatim: FootballNames.label(.coach, coach?.id, name))
+                            .font(.subheadline.bold()).accessibilityIdentifier("lineup-coach-name")
+                    }
+                    if iraola, let source = URL(string: "https://commons.wikimedia.org/wiki/File:Andoni_Iraola_in_a_press_conference_for_AFC_Bournemouth,_2026_(cropped).webp") {
+                        Link("AFC Bournemouth · CC BY 4.0", destination: source).font(.caption2).foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
     }
 
     private func positionLabel(_ position: String) -> Text {
