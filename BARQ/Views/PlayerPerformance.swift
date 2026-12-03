@@ -4,6 +4,21 @@ enum PlayerStyle {
     static func role(_ source: String) -> String {
         ["goalkeeper":"حارس مرمى","g":"حارس مرمى","gk":"حارس مرمى","defender":"مدافع","d":"مدافع","midfielder":"وسط","m":"وسط","attacker":"مهاجم","forward":"مهاجم","f":"مهاجم"][source.lowercased()] ?? source
     }
+    private static let positions: [String: (ar: String, en: String)] = [
+        "SUB": ("بديل", "Substitute"), "RB": ("ظهير أيمن", "Right-back"), "LB": ("ظهير أيسر", "Left-back"),
+        "RWB": ("ظهير جناح أيمن", "Right wing-back"), "LWB": ("ظهير جناح أيسر", "Left wing-back"),
+        "CB": ("قلب دفاع", "Centre-back"), "CD": ("قلب دفاع", "Centre-back"),
+        "CD-R": ("قلب دفاع أيمن", "Right centre-back"), "CD-L": ("قلب دفاع أيسر", "Left centre-back"),
+        "CM": ("وسط مركزي", "Central midfielder"), "DM": ("وسط دفاعي", "Defensive midfielder"),
+        "RM": ("وسط أيمن", "Right midfielder"), "LM": ("وسط أيسر", "Left midfielder"),
+        "AM": ("وسط هجومي", "Attacking midfielder"), "AM-R": ("وسط هجومي أيمن", "Right attacking midfielder"),
+        "AM-L": ("وسط هجومي أيسر", "Left attacking midfielder"), "RW": ("جناح أيمن", "Right winger"),
+        "LW": ("جناح أيسر", "Left winger"), "CF": ("مهاجم صريح", "Centre-forward"), "ST": ("رأس حربة", "Striker")
+    ]
+    static func positionLabel(_ source: String) -> String {
+        if let label = positions[source.uppercased()] { return L.lang == "en" ? label.en : label.ar }
+        return L.s(role(source))
+    }
     static func country(_ name: String) -> String {
         let en = Locale(identifier: "en")
         let homeNations = ["England":"🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}", "Wales":"🏴\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}", "Scotland":"🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"]

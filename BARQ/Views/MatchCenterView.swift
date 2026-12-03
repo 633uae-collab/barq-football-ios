@@ -596,7 +596,7 @@ struct LineupSection: View {
         case "D": Text("الدفاع")
         case "M": Text("الوسط")
         case "F": Text("الهجوم")
-        default: Text(verbatim: position)
+        default: Text(verbatim: PlayerStyle.positionLabel(position))
         }
     }
 }

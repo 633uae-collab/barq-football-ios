@@ -144,7 +144,7 @@ struct PlayerView: View {
                 }.buttonStyle(.plain)
             }
             HStack {
-                if let role { Text(verbatim: L.s(PlayerStyle.role(role))) }
+                if let role { Text(verbatim: PlayerStyle.positionLabel(role)) }
                 if let n = p?.number ?? origin?.number { Text(verbatim: "#\(n)").monospacedDigit() }
                 if let country = p?.nationality { Text(verbatim: PlayerStyle.country(country)) }
             }.font(.caption.weight(.medium))

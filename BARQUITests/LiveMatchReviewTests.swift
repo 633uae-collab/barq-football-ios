@@ -169,12 +169,11 @@ final class LiveMatchReviewTests: XCTestCase {
 
     func testPublishedMatchTeamSheets() {
         let endpoint = "https://barq-football-ios.onrender.com"
-        let app = open(1557453, endpoint: endpoint)
-        app.buttons["match-tab-lineups"].tap()
         for away in [false, true] {
+            let app = open(1557453, endpoint: endpoint)
+            app.buttons["match-tab-lineups"].tap()
             let side = away ? "أرسنال" : "ليفربول"
             let team = app.segmentedControls.buttons[side]
-            for _ in 0..<6 where !team.isHittable { app.swipeDown(velocity: .slow) }
             XCTAssertTrue(team.isHittable)
             team.tap()
             let starterIDs = away ? ["19465","4000196176"] : ["280","4000196876"]
@@ -188,7 +187,8 @@ final class LiveMatchReviewTests: XCTestCase {
             from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.4)
             shot(app, away ? "27-published-arsenal-pitch" : "25-published-liverpool-pitch")
             let coach = app.staticTexts["lineup-coach-name"]
-            for _ in 0..<5 where !coach.isHittable { app.swipeUp(velocity: .slow) }
+            app.swipeUp(velocity: .slow)
+            for _ in 0..<3 where !coach.isHittable { app.swipeUp(velocity: .slow) }
             XCTAssertEqual(coach.label, away ? "ميكيل أرتيتا" : "أندوني إيراولا")
             let photo = app.descendants(matching: .any)[away ? "portrait-pixels-coach-7248" : "portrait-pixels-coach-2108"].firstMatch
             XCTAssertTrue(photo.waitForExistence(timeout: 30))
@@ -196,7 +196,9 @@ final class LiveMatchReviewTests: XCTestCase {
             let sub = person("lineup-sub-", subIDs)
             for _ in 0..<4 where !sub.isHittable { app.swipeUp(velocity: .slow) }
             assertPlayerPhoto(sub)
+            XCTAssertFalse(sub.label.components(separatedBy: .alphanumerics.inverted).contains("SUB"))
             shot(app, away ? "28-published-arsenal-bench" : "26-published-liverpool-bench")
+            app.terminate()
         }
     }
 
