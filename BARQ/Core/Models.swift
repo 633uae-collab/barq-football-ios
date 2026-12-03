@@ -179,13 +179,14 @@ func portraitAddress(id: Int?, kind: String) -> String? {
     return "https://media.api-sports.io/football/\(kind)/\(id).png"
 }
 
-extension LineupPlayer.P {
-    var alternatePortrait: String? {
-        if let id, id > 4_000_000_000 {
-            return "https://a.espncdn.com/i/headshots/soccer/players/full/\(id - 4_000_000_000).png"
-        }
-        return portraitAddress(id: id, kind: "players")
+func playerPortraitAddress(_ id: Int?) -> String? {
+    if let id, id > 4_000_000_000 {
+        return "https://a.espncdn.com/i/headshots/soccer/players/full/\(id - 4_000_000_000).png"
     }
+    return portraitAddress(id: id, kind: "players")
+}
+extension LineupPlayer.P {
+    var alternatePortrait: String? { playerPortraitAddress(id) }
     var portraitURL: String? { validPortrait(photo) ?? alternatePortrait }
 }
 
@@ -309,7 +310,7 @@ struct PlayerMetrics: Codable, Hashable {
 }
 struct PlayerSeasonStat: Codable, Hashable {
     var team: LooseRef?; var league: LooseRef?
-    var apps: Int?; var minutes: Int?; var rating: String?; var pos: String?
+    var apps: Int?; var starts: Int?; var minutes: Int?; var rating: String?; var pos: String?
     var goals: Int?; var assists: Int?; var shots: Int?; var sot: Int?; var passes: Int?; var keyPasses: Int?
     var accuracy: String?; var xG: Double?; var xA: Double?; var penaltyScored: Int?; var penaltyMissed: Int?
     var dribbles: Int?; var tackles: Int?; var yellow: Int?; var red: Int?; var saves: Int?

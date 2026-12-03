@@ -44,8 +44,14 @@ actor API {
         return parts.count >= 2 && parts.first == "api" && ["feed","insights","h2h","predictions","fixtures","match","player","team","league","catalog","standings","topscorers","topassists","match-leaders","search"].contains(String(parts[1])) && !parts.contains("votes")
     }
     func saved<T: Decodable>(_ path: String, after error: Error, as: T.Type = T.self) -> T? {
-        guard let cause = error as? APIError, case .offline = cause, canSave(path),
-              let data = mem[path]?.1 ?? snapshotDisk.load(snapshotScope + "|" + path) else { return nil }
+        guard let cause = error as? APIError, canSave(path) else { return nil }
+        switch cause {
+        case .offline: break
+        case .temporary, .dailyBudget, .server("PLAN_LIMIT"):
+            guard path.hasPrefix("/api/player/") else { return nil }
+        default: return nil
+        }
+        guard let data = mem[path]?.1 ?? snapshotDisk.load(snapshotScope + "|" + path) else { return nil }
         return try? JSONDecoder().decode(T.self, from: data)
     }
 
@@ -68,7 +74,7 @@ actor API {
 
     private func checkBudget(_ path: String) throws {
         let resource = path.split(separator: "?").first?.split(separator: "/").dropFirst().first
-        if let resource, ["fixtures", "feed", "match", "stars", "catalog", "league", "team", "player",
+        if let resource, ["fixtures", "feed", "match", "stars", "catalog", "league", "team",
                           "lineups", "standings", "predictions", "h2h", "topscorers", "topassists"].contains(String(resource)),
            now() < budgetResetsAt { throw APIError.dailyBudget }
     }

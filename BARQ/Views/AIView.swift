@@ -96,7 +96,7 @@ struct PlayerCompare: View {
     }
     func card(_ p: TopPlayer) -> some View {
         NavigationLink(value: Route.player(p.id)) {
-            VStack { RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 64, circle: true); Text(p.label).font(.caption.bold()).lineLimit(1) }.frame(maxWidth: .infinity)
+            VStack { PlayerPortrait(id: p.id, photo: p.photo, size: 64, circle: true); Text(p.label).font(.caption.bold()).lineLimit(1) }.frame(maxWidth: .infinity)
         }.buttonStyle(.plain)
     }
     func row(_ t: LocalizedStringKey, _ x: Int, _ y: Int) -> some View {

@@ -125,8 +125,7 @@ struct MatchLeadersCard: View {
         let rosterPlayer = leader?.teammate(in: lineups.first { $0.team.id == team.id })
         let photo = rosterPlayer?.portraitURL ?? leader?.photo
         return VStack(spacing: 6) {
-            RemoteImage(url: photo,
-                        fallback: "person.fill", size: 54, circle: true)
+            PlayerPortrait(id: leader?.id, photo: photo, size: 54, circle: true)
                 .background(Color.primary.opacity(0.07), in: Circle())
                 .overlay { Circle().strokeBorder(Color.primary.opacity(0.18)) }
                 .overlay(alignment: .bottomTrailing) {

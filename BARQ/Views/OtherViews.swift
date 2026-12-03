@@ -337,7 +337,8 @@ struct SearchView: View {
     func link(_ route: Route, _ img: String?, _ fb: String, _ title: String, _ sub: String?, circle: Bool = false) -> some View {
         NavigationLink(value: route) {
             HStack(spacing: 12) {
-                RemoteImage(url: img, fallback: fb, size: 36, circle: circle)
+                if case .player(let id) = route { PlayerPortrait(id: id, photo: img, size: 36, circle: circle) }
+                else { RemoteImage(url: img, fallback: fb, size: 36, circle: circle) }
                 VStack(alignment: .leading) { Text(title).font(.subheadline.bold()); if let s = sub { Text(s).font(.caption).foregroundStyle(.secondary) } }
             }
         }.listRowBackground(Color.clear)

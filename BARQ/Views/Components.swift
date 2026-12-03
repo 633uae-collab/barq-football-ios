@@ -93,8 +93,23 @@ final class ImageStore {
     }
 }
 
+struct PlayerPortrait: View {
+    let id: Int?
+    let photo: String?
+    var sourceID: Int? = nil
+    var other: String? = nil
+    var size: CGFloat
+    var circle = false
+
+    var body: some View {
+        let urls = [validPortrait(photo),validPortrait(other),playerPortraitAddress(id),playerPortraitAddress(sourceID)].compactMap { $0 }
+        RemoteImage(url: urls.first, otherURLs: Array(urls.dropFirst()), fallback: "person.crop.circle", size: size, circle: circle)
+    }
+}
+
 struct RemoteImage: View {
     let url: String?
+    var otherURLs: [String] = []
     var alternateURL: String? = nil
     var fallback: String = "shield"
     var size: CGFloat = 32
@@ -113,7 +128,7 @@ struct RemoteImage: View {
         .onFootballReconnect {
             if let url, prepared[url] == nil, loaded?.address != url { imageAttempt += 1 }
         }
-        .task(id: "\(url ?? "")|\(alternateURL ?? "")|\(imageAttempt)") {
+        .task(id: "\(url ?? "")|\(alternateURL ?? "")|\(otherURLs.joined(separator: "|"))|\(imageAttempt)") {
             guard !Task.isCancelled else { return }
             guard let s = url, let u = URL(string: s) else { loaded = nil; return }
             // Prepared launch pixels participate in the first body evaluation;
@@ -132,8 +147,10 @@ struct RemoteImage: View {
             if waitForLaunch { await LaunchGate.wait() }
             guard !Task.isCancelled else { return }
             var r = await ImageStore.shared.image(u)
-            if r == nil, !Task.isCancelled, let alternateURL, alternateURL != s, let alternate = URL(string: alternateURL) {
-                r = await ImageStore.shared.image(alternate)
+            var tried: Set<String> = [s]
+            for address in [alternateURL].compactMap({ $0 }) + otherURLs {
+                guard r == nil, !Task.isCancelled else { break }
+                if tried.insert(address).inserted, let alternate = URL(string: address) { r = await ImageStore.shared.image(alternate) }
             }
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { loaded = r.map { (s, $0) } }

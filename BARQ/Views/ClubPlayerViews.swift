@@ -44,7 +44,7 @@ struct ClubView: View {
                             ForEach(s) { p in
                                 NavigationLink(value: Route.matchPlayer(p.id, PlayerOrigin(team: t.team.map { TeamRef(id: $0.id, name: $0.name, logo: $0.logo) }, league: t.squadLeague ?? (t.next?.first ?? t.last?.first)?.league, name: p.name, number: p.number, position: p.pos, photo: p.photo))) {
                                     VStack(spacing: 4) {
-                                        RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 56, circle: true)
+                                        PlayerPortrait(id: p.id, photo: p.photo, size: 56, circle: true)
                                         Text(p.label).font(.caption2.bold()).lineLimit(1)
                                         Text("\(p.number.map(String.init) ?? "-") · \(p.pos ?? "")").font(.caption2).foregroundStyle(.secondary)
                                     }.padding(8).frame(maxWidth: .infinity).glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))

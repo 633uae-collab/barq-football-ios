@@ -190,7 +190,7 @@ struct LeagueCenterView: View {
                     NavigationLink(value: Route.player(p.id)) {
                         HStack(spacing: 10) {
                             Text("\(i + 1)").monospacedDigit().frame(width: 22)
-                            RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 40, circle: true)
+                            PlayerPortrait(id: p.id, photo: p.photo, size: 40, circle: true)
                             VStack(alignment: .leading) { Text(p.label).font(.subheadline.bold()); Text(p.team?.label ?? "").font(.caption).foregroundStyle(.secondary) }
                             Spacer()
                             Text(verbatim: (goals ? p.goals : p.assists).map(String.init) ?? "—").font(.title3.bold()).monospacedDigit()

@@ -87,6 +87,6 @@ struct LockScreenView: View {
             }
         }
         .padding()
-        .environment(\.layoutDirection, .rightToLeft)
+        .environment(\.layoutDirection, context.english ? .leftToRight : .rightToLeft)
     }
 }

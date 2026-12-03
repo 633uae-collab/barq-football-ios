@@ -14,8 +14,8 @@ struct PlayerView: View {
     @State private var baseError: String?
     @State private var sectionError: String?
     @State private var season: Int?
-    @State private var league: Int?
-    @State private var historyStats: [PlayerSeasonStat] = []
+    @State private var selectedRow: Int?
+    @State private var historyStats: [Int: [PlayerSeasonStat]] = [:]
     @State private var sections: [String: PlayerDossier] = [:]
     @State private var recent: [PlayerAppearance]?
     @State private var busy = false
@@ -27,9 +27,9 @@ struct PlayerView: View {
     private var p: PlayerInfo? { profile?.player }
     private var name: String { FootballNames.label(.player,p?.id ?? playerId,p?.name ?? origin?.name ?? "") }
     private var primary: PlayerSeasonStat? {
-        let values = profile?.stats ?? []
+        let values = (profile?.stats ?? []).filter { !PlayerMetric.list($0).isEmpty }
         if let club = profile?.player?.team?.id ?? origin?.team?.id {
-            return values.first { $0.team?.id == club && $0.league?.id == origin?.league?.id } ?? values.first { $0.team?.id == club }
+            return values.first { $0.team?.id == club && $0.league?.id == origin?.league?.id } ?? values.first { $0.team?.id == club } ?? values.first
         }
         return values.first
     }
@@ -40,21 +40,26 @@ struct PlayerView: View {
     }
     private var role: String? { p?.position ?? origin?.position ?? primary?.pos }
     private var baseSeason: Int? { profile?.season ?? origin?.league?.season ?? primary?.league?.season }
-    private var values: [PlayerSeasonStat] { season == baseSeason ? profile?.stats ?? [] : historyStats }
-    private var stat: PlayerSeasonStat? { values.first { $0.league?.id == league } ?? values.first }
+    private var values: [PlayerSeasonStat] {
+        let rows = season == nil || season == baseSeason ? profile?.stats : season.flatMap { historyStats[$0] }
+        return (rows ?? []).filter { !PlayerMetric.list($0).isEmpty }
+    }
+    private var stat: PlayerSeasonStat? {
+        if let selectedRow, values.indices.contains(selectedRow) { return values[selectedRow] }
+        if let primary, let matching = values.first(where: { $0.team?.id == primary.team?.id && $0.league?.id == primary.league?.id }) { return matching }
+        return values.first
+    }
     private var following: Bool { store.followedPlayers.contains { $0.id == playerId } }
-    private var path: String {
+    private func profilePath(_ id: Int, year: Int? = nil) -> String {
         var parts = URLComponents()
-        parts.path = "/api/player/\(playerId)"
-        if let o = origin {
-            var items = [URLQueryItem]()
-            for (key, value) in [("season", o.league?.season), ("league", o.league?.id), ("team", o.team?.id), ("number", o.number)] {
-                if let value { items.append(.init(name: key, value: String(value))) }
-            }
-            items.append(.init(name: "name", value: o.name))
-            parts.queryItems = items
+        parts.path = "/api/player/\(id)"
+        var items = [URLQueryItem]()
+        for (key,value) in [("season",year ?? origin?.league?.season),("league",origin?.league?.id),("team",origin?.team?.id),("number",origin?.number)] {
+            if let value { items.append(.init(name:key,value:String(value))) }
         }
-        return parts.string ?? "/api/player/\(playerId)"
+        if let origin { items.append(.init(name:"name",value:origin.name)) }
+        if !items.isEmpty { parts.queryItems = items }
+        return parts.string ?? "/api/player/\(id)"
     }
     var body: some View {
         VStack(spacing: 0) {
@@ -80,33 +85,37 @@ struct PlayerView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     if let baseError { notice(baseError) }
                     if pane == .overview, !name.isEmpty { hero }
-                    if let p {
-                        switch pane {
+                    switch pane {
                         case .overview:
-                            personal(p)
+                            if let p { personal(p) }
                             if let m = origin?.matchStats { PlayerMatchMetrics(metrics: m) }
+                            if let primary {
+                                SectionHeader(title: "إحصائيات الموسم", symbol: "chart.bar")
+                                PlayerStatTiles(stat: primary, limit: 4)
+                            }
                             HStack {
                                 Button("إحصائيات الموسم", systemImage: "chart.bar") { pane = .stats }.buttonStyle(.glass)
                                 Button("مقارنة", systemImage: "person.2") { comparing = true }.buttonStyle(.glass)
                             }
                             PlayerFormChart(matches: recent ?? [], teamID: team?.id)
-                            PlayerPositionPitch(primary: role, secondary: p.additionalPositions ?? [], heat: sections["updates"]?.heatmap ?? [])
+                            PlayerPositionPitch(primary: role, secondary: p?.additionalPositions ?? [], heat: sections["updates"]?.heatmap ?? [])
                         case .stats:
                             SectionHeader(title: "إحصائيات الموسم", symbol: "chart.bar")
-                            filters
+                            if baseSeason != nil { filters }
                             if let stat { PlayerStatTiles(stat: stat) }
-                            else if !busy { PlayerEmpty(text: "لا توجد إحصائيات منشورة لهذا الموسم") }
+                            else if profile != nil && !busy && sectionError == nil { PlayerEmpty(text: "لا توجد إحصائيات منشورة لهذا الموسم") }
+                            if let m = origin?.matchStats { PlayerMatchMetrics(metrics: m) }
                             Button("مقارنة بلاعب آخر", systemImage: "person.2") { comparing = true }.buttonStyle(.glass)
                         case .matches:
                             SectionHeader(title: "آخر المباريات", symbol: "sportscourt")
                             PlayerFormChart(matches: recent ?? [], teamID: team?.id)
                             ForEach(recent ?? []) { PlayerGameRow(game: $0, team: team) }
                             if recent?.isEmpty == true { PlayerEmpty(text: "لا توجد مشاركات منشورة") }
-                        case .career: PlayerCareer(data: sections["career"], playerID: playerId, currentClub: p.team?.id)
+                        case .career: PlayerCareer(data: sections["career"], playerID: playerId, currentClub: p?.team?.id)
                         case .honours: PlayerHonours(data: sections["honours"])
                         case .news: PlayerUpdates(data: sections["updates"], matches: recent ?? [])
-                        }
-                    } else if baseError == nil { ProgressView().frame(maxWidth: .infinity) }
+                    }
+                    if profile == nil && baseError == nil { ProgressView().frame(maxWidth: .infinity) }
                     if busy { ProgressView().frame(maxWidth: .infinity) }
                     if let sectionError { notice(sectionError) }
                 }.padding(.horizontal).padding(.bottom, 28)
@@ -127,7 +136,7 @@ struct PlayerView: View {
     }
     private var hero: some View {
         VStack(spacing: 10) {
-            RemoteImage(url: p?.photo ?? origin?.photo, alternateURL: origin?.photo, fallback: "person.crop.circle", size: 132)
+            PlayerPortrait(id: playerId, photo: p?.photo, sourceID: p?.sourceId, other: origin?.photo, size: 132)
             Text(verbatim: name).font(.title.bold()).accessibilityIdentifier("player-profile-name")
             if let team {
                 NavigationLink(value: Route.team(team.id)) {
@@ -177,17 +186,20 @@ struct PlayerView: View {
         HStack {
             Menu {
                 ForEach(Array(Set((sections["seasons"]?.seasons ?? []) + [baseSeason].compactMap { $0 })).sorted(by: >), id: \.self) { n in
-                    Button(String(n)) { if season != n { historyStats = []; league = nil; season = n } }
+                    Button(String(n)) { if season != n { selectedRow = nil; season = n } }
                 }
             } label: { Label(season.map(String.init) ?? L.s("الموسم"), systemImage: "calendar") }.buttonStyle(.glass)
             Menu {
-                ForEach(Array(values.enumerated()), id: \.offset) { _, value in
-                    Button(value.league?.label(.league) ?? "—") { league = value.league?.id }
+                ForEach(Array(values.enumerated()), id: \.offset) { index, value in
+                    let duplicate = values.filter { $0.league?.id == value.league?.id }.count > 1
+                    let title = [value.league?.label(.league), duplicate ? value.team?.label(.club) : nil].compactMap { $0 }.joined(separator: " · ")
+                    Button(title) { selectedRow = index }
                 }
             } label: { Label(stat?.league?.label(.league) ?? L.s("البطولة"), systemImage: "trophy").lineLimit(1) }.buttonStyle(.glass)
         }.font(.footnote)
     }
     private func loadProfile() async {
+        let path = profilePath(playerId)
         do {
             let response: PlayerResponse = try await API.shared.get(path, maxAge: retry == 0 ? 600 : 0, attempts: 2)
             try Task.checkCancellation()
@@ -196,9 +208,11 @@ struct PlayerView: View {
         } catch {
             guard !Task.isCancelled else { return }
             if profile == nil, let cached: PlayerResponse = await API.shared.saved(path, after: error), cached.player?.id == playerId { profile = cached }
-            baseError = error.localizedDescription
+            if profile != nil { baseError = "تعذر تحديث البيانات. المعروض آخر نسخة محمّلة" }
+            else if case APIError.server("PLAN_LIMIT") = error { baseError = "تعذر جلب البيانات من المزوّد" }
+            else { baseError = error.localizedDescription }
         }
-        if season == nil { season = baseSeason; league = primary?.league?.id }
+        if season == nil { season = baseSeason }
     }
     private func dossier(_ key: String, suffix: String = "") async throws -> PlayerDossier {
         var identities = [playerId]
@@ -240,11 +254,18 @@ struct PlayerView: View {
                 if pane == .news, sections["updates"] == nil || retry > 0 { sections["updates"] = try await dossier("updates") }
                 else if pane == .overview, sections["updates"] == nil { sections["updates"] = try? await dossier("updates") }
             case .stats:
-                if season != baseSeason, let season {
-                    let data: PlayerResponse = try await API.shared.get("/api/player/\(playerId)?season=\(season)", maxAge: 3600)
+                if let season, season != baseSeason, historyStats[season] == nil || retry > 0 {
+                    let identity = p?.sourceId ?? playerId
+                    let route = profilePath(identity, year: season)
+                    let data: PlayerResponse
+                    do { data = try await API.shared.get(route, maxAge: retry == 0 ? 3600 : 0) }
+                    catch {
+                        guard let saved: PlayerResponse = await API.shared.saved(route, after: error) else { throw error }
+                        data = saved
+                    }
                     try Task.checkCancellation()
-                    guard data.player?.id == playerId else { throw APIError.server("PLAYER_NOT_FOUND") }
-                    historyStats = (data.stats ?? []).filter { $0.league?.season == season || (data.season == season && $0.league?.season == nil) }
+                    guard data.player?.id == identity, data.season == season else { throw APIError.badResponse }
+                    historyStats[season] = (data.stats ?? []).filter { $0.league?.season == nil || $0.league?.season == season }
                 }
                 if sections["seasons"] == nil { sections["seasons"] = try await dossier("seasons", suffix: "?league=\(primary?.league?.id ?? 0)&season=\(baseSeason ?? 0)") }
             default:

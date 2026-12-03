@@ -215,7 +215,7 @@ struct PlayerComparison: View {
                             }
                         } else if !waiting && error == nil { PlayerEmpty(text:"لا توجد إحصائيات مشتركة لهذه البطولة والموسم") }
                     } else {
-                        ForEach(results) { r in Button { peer=r } label: { HStack { RemoteImage(url:r.photo,fallback:"person.crop.circle",size:36); Text(verbatim:FootballNames.label(.player,r.id,r.name)) } }.buttonStyle(.plain) }
+                        ForEach(results) { r in Button { peer=r } label: { HStack { PlayerPortrait(id:r.id,photo:r.photo,size:36); Text(verbatim:FootballNames.label(.player,r.id,r.name)) } }.buttonStyle(.plain) }
                     }
                 }.padding()
             }.screenBackground().navigationTitle(Text(verbatim: L.s("مقارنة اللاعبين"))).navigationBarTitleDisplayMode(.inline)

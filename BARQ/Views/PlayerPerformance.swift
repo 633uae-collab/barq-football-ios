@@ -2,7 +2,7 @@ import SwiftUI
 
 enum PlayerStyle {
     static func role(_ source: String) -> String {
-        ["goalkeeper":"حارس مرمى","g":"حارس مرمى","defender":"مدافع","d":"مدافع","midfielder":"وسط","m":"وسط","attacker":"مهاجم","forward":"مهاجم","f":"مهاجم"][source.lowercased()] ?? source
+        ["goalkeeper":"حارس مرمى","g":"حارس مرمى","gk":"حارس مرمى","defender":"مدافع","d":"مدافع","midfielder":"وسط","m":"وسط","attacker":"مهاجم","forward":"مهاجم","f":"مهاجم"][source.lowercased()] ?? source
     }
     static func country(_ name: String) -> String {
         let en = Locale(identifier: "en")
@@ -54,13 +54,13 @@ struct PlayerMetric: Identifiable {
     let value: String
     static func list(_ s: PlayerSeasonStat) -> [Self] {
         typealias Field = (String,String,String?)
-        let general: [Field] = [("المشاركات","person.crop.rectangle",s.apps.map(String.init)),("دقائق اللعب","stopwatch",s.minutes.map(String.init)),("متوسط التقييم","star",s.rating.flatMap(Double.init).map { $0.formatted(.number.precision(.fractionLength(1))) })]
+        let general: [Field] = [("المشاركات","person.crop.rectangle",s.apps.map(String.init)),("أساسي","person.fill",s.starts.map(String.init)),("دقائق اللعب","stopwatch",s.minutes.map(String.init)),("متوسط التقييم","star",s.rating.flatMap(Double.init).map { $0.formatted(.number.precision(.fractionLength(1))) })]
         let attack: [Field] = [("الأهداف","soccerball",s.goals.map(String.init)),("الصناعة","arrow.turn.up.right",s.assists.map(String.init)),("التسديدات","scope",s.shots.map(String.init)),("على المرمى","viewfinder",s.sot.map(String.init)),("المراوغات الناجحة","figure.soccer",s.dribbles.map(String.init)),("xG","soccerball",s.xG.map { $0.formatted() }),("xA","arrow.up.forward",s.xA.map { $0.formatted() })]
-        let pass: [Field] = [("الفرص المصنوعة","point.3.connected.trianglepath.dotted",s.keyPasses.map(String.init)),("دقة التمرير","percent",s.accuracy.map { $0.hasSuffix("%") ? $0 : $0+"%" })]
-        let defense: [Field] = [("التدخلات","shield",s.tackles.map(String.init))]
+        let pass: [Field] = [("التمريرات","arrow.right",s.passes.map(String.init)),("الفرص المصنوعة","point.3.connected.trianglepath.dotted",s.keyPasses.map(String.init)),("دقة التمرير","percent",s.accuracy.map { $0.hasSuffix("%") ? $0 : $0+"%" })]
+        let defense: [Field] = [("التصديات","hand.raised",s.saves.map(String.init)),("التدخلات","shield",s.tackles.map(String.init))]
         var ordered = general
         switch PlayerStyle.role(s.pos ?? "") {
-        case "حارس مرمى": ordered += [("التصديات","hand.raised",s.saves.map(String.init))] + defense + pass + attack
+        case "حارس مرمى": ordered += defense + pass + attack
         case "مدافع": ordered += defense + pass + attack
         case "وسط": ordered += pass + attack + defense
         default: ordered += attack + pass + defense
@@ -71,9 +71,10 @@ struct PlayerMetric: Identifiable {
 }
 struct PlayerStatTiles: View {
     let stat: PlayerSeasonStat
+    var limit: Int? = nil
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], spacing: 10) {
-            ForEach(PlayerMetric.list(stat)) { m in
+            ForEach(Array(PlayerMetric.list(stat).prefix(limit ?? Int.max))) { m in
                 GlassCard(radius: 17) {
                     VStack(alignment: .leading, spacing: 7) {
                         Image(systemName: m.icon).font(.caption).foregroundStyle(Color.accentColor)
@@ -91,7 +92,7 @@ struct PlayerMatchMetrics: View {
         GlassCard {
             VStack(alignment: .leading) {
                 SectionHeader(title: "إحصائيات هذه المباراة", symbol: "sportscourt")
-                let facts = [("دقائق",metrics.minutes),("الأهداف",metrics.goals),("الصناعة",metrics.assists),("التسديدات",metrics.shots),("التصديات",metrics.saves)]
+                let facts = [("دقائق",metrics.minutes),("الأهداف",metrics.goals),("الصناعة",metrics.assists),("التسديدات",metrics.shots),("على المرمى",metrics.sot),("الفرص المصنوعة",metrics.keyPasses),("التدخلات",metrics.tackles),("التصديات",metrics.saves)]
                 ForEach(facts.indices, id: \.self) { i in
                     if let n = facts[i].1 { HStack { Text(LocalizedStringKey(facts[i].0)); Spacer(); Text(verbatim: String(n)) } }
                 }
