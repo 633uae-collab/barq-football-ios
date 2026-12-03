@@ -63,6 +63,9 @@ async function playerProfile(s, requested, context, providers) {
     }
   }
   if (!external) throw new ServiceError('PLAYER_IDENTITY_UNCONFIRMED',404);
+  const published=require('./player-season-stats');
+  // Fetch scope and biography independently. Other callers share the same promises.
+  const publications=published.reports(s,external);
   if (context.season && roster?.season?.year !== context.season) { athlete=undefined; roster=undefined; }
   let bio=athlete;
   if (!bio) bio=await s.cached('bio/'+external,3600000,() => s.read(String(external),'https://sports.core.api.espn.com/v2/sports/soccer/athletes/'));
@@ -92,7 +95,16 @@ async function playerProfile(s, requested, context, providers) {
   const categories=athlete?.statistics?.splits?.categories;
   const rosterRows=categories?.length && competition && club ? [{team:club,league:{id:competition.id,name:competition.name,season},
     pos:p.position?.displayName,...values(categories.flatMap(c=>c.stats || [])),...athlete.fotiqAdvanced}] : [];
-  const stats = season ? await require('./player-season-stats').seasonRows(s,external,season,player.position,providers,rosterRows) : rosterRows;
+  await publications;
+  if (!season) season=await published.latestSeason(s,external);
+  let stats=season ? await published.seasonRows(s,external,season,player.position,providers,rosterRows) : [];
+  if (!context.season && !stats.length && season) {
+    const previous=await published.latestSeason(s,external);
+    if (previous && previous!==season) {
+      const history=await published.seasonRows(s,external,previous,player.position,providers,[]);
+      if (history.length) { season=previous; stats=history; }
+    }
+  }
   return {player,stats,season,source:'ESPN'};
 }
 module.exports={values,recentGames,playerProfile};

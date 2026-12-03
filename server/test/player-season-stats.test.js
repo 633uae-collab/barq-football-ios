@@ -11,3 +11,14 @@ test('competition rows retain published zeros and separate starts, appearances, 
   const [row]=await seasonRows(source,1,2026,'Forward',providers,[{team:{id:8},league:{id:10,season:2026},apps:5}]);
   assert.equal(row.starts,2); assert.equal(row.apps,5); assert.equal(row.goals,0); assert.equal(row.assists,undefined);
 });
+test('advanced counters require the exact team, year, competition, player and matching totals',()=>{
+  const {detailedCounts}=require('../player-season-stats');
+  const path='cup/seasons/2026/types/1/teams/8/athletes/1/statistics/0';
+  const stats=Object.entries({minutes:180,appearances:2,totalPasses:80,passPct:0.825,penaltyKicksMissed:0,avgRatingFromDataFeed:0,totalGoals:2}).map(([name,value])=>({name,value}));
+  const data={$ref:'http://sports.core.api.espn.com/v2/sports/soccer/leagues/'+path,splits:{categories:[{stats}]}};
+  const result=detailedCounts(data,path,{goals:2});
+  assert.equal(result.minutes,180);assert.equal(result.apps,2);assert.equal(result.accuracy,'82.5');
+  assert.equal(result.penaltyMissed,0);assert.equal(result.rating,undefined);
+  assert.deepEqual(detailedCounts(data,path,{goals:1}),{});
+  assert.deepEqual(detailedCounts(data,path.replace('teams/8','teams/3'),{}),{});
+});
