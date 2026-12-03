@@ -2,10 +2,10 @@ import XCTest
 import Vision
 
 final class LiveMatchReviewTests: XCTestCase {
-    private func open(_ id: Int) -> XCUIApplication {
+    private func open(_ id: Int, language: String = "ar") -> XCUIApplication {
         continueAfterFailure = false
         let app = XCUIApplication.fotiq()
-        app.launchArguments = ["-screen", "match", "-id", String(id), "-lang", "ar",
+        app.launchArguments = ["-screen", "match", "-id", String(id), "-lang", language,
                                "-apiOverride", "https://127.0.0.1:8443/review"]
         app.launch()
         XCTAssertTrue(app.buttons["match-tab-details"].waitForExistence(timeout: 40))
@@ -149,8 +149,32 @@ final class LiveMatchReviewTests: XCTestCase {
         shot(app,"17-language-arabic")
     }
 
+    func testReopenLineupWithEnglishNamesAndCachedPortrait() {
+        let app = open(1557453)
+        app.buttons["match-tab-lineups"].tap()
+        let selector = "lineup-player-280"
+        assertPlayerPhoto(app.descendants(matching: .any)[selector].firstMatch)
+        app.terminate()
+        let english = open(1557453, language: "en")
+        english.buttons["match-tab-lineups"].tap()
+        let player = english.descendants(matching: .any)[selector].firstMatch
+        assertPlayerPhoto(player, language: "en")
+        XCTAssertTrue(player.label.contains("Alisson"))
+        english.swipeUp(velocity: .slow)
+        let coach = english.staticTexts["lineup-coach-name"]
+        for _ in 0..<3 where !coach.isHittable { english.swipeUp(velocity: .slow) }
+        XCTAssertEqual(coach.label, "Andoni Iraola")
+        shot(english, "24-english-lineup")
+    }
+
     func testHomeLineup() { lineup(away: false) }
     func testAwayLineup() { lineup(away: true) }
+
+    private func assertPlayerPhoto(_ control: XCUIElement, language: String = "ar") {
+        let label = language == "ar" ? "صورة اللاعب" : "Player photo"
+        let visible = NSPredicate(format: "value CONTAINS %@ OR label CONTAINS %@", label, label)
+        XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: visible, object: control)], timeout: 35), .completed)
+    }
 
     private func lineup(away: Bool) {
         let app = open(1557453)
@@ -160,6 +184,10 @@ final class LiveMatchReviewTests: XCTestCase {
         let coach = app.staticTexts["lineup-coach-name"]
         let player = app.descendants(matching: .any)[away ? "lineup-player-19465" : "lineup-player-280"].firstMatch
         XCTAssertTrue(player.waitForExistence(timeout: 15))
+        assertPlayerPhoto(player)
+        app.segmentedControls.buttons[away ? "ليفربول" : "أرسنال"].tap()
+        app.segmentedControls.buttons[name].tap()
+        assertPlayerPhoto(player)
         let scroll = app.scrollViews.firstMatch
         let from = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.66))
         let to = scroll.coordinate(withNormalizedOffset: CGVector(dx: 0.48, dy: 0.43))
@@ -169,7 +197,10 @@ final class LiveMatchReviewTests: XCTestCase {
         app.swipeUp(velocity: .slow)
         XCTAssertTrue(coach.isHittable)
         XCTAssertEqual(coach.label, away ? "ميكيل أرتيتا" : "أندوني إيراولا")
-        sleep(2)
+        let bench = app.descendants(matching: .any)[away ? "lineup-sub-47315" : "lineup-sub-452685"].firstMatch
+        assertPlayerPhoto(bench)
+        let coachPhoto = app.descendants(matching: .any)[away ? "portrait-pixels-coach-7248" : "portrait-pixels-coach-2108"].firstMatch
+        XCTAssertTrue(coachPhoto.waitForExistence(timeout: 35))
         shot(app, away ? "07-away-bench" : "05-home-bench")
         if away {
             app.descendants(matching: .any)["lineup-sub-47315"].firstMatch.tap()

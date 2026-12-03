@@ -1,6 +1,9 @@
 {
   "sourceLanguage": "ar",
   "strings": {
+    "صورة المدرب" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Coach photo"}}}},
+    "صورة اللاعب" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Player photo"}}}},
+    "الصورة غير متوفرة" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Photo unavailable"}}}},
     "إنجازات موثّقة" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "verified honours"}}}},
     "د" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "min"}}}},
     "دقائق مرصودة" : {"localizations": {"en": {"stringUnit": {"state": "translated", "value": "Observed minutes"}}}},

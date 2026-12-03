@@ -130,7 +130,7 @@ struct MatchCenterView: View {
             guard !Task.isCancelled else { return }
             if replay { replayStep += 1 }
             var merged = new
-            merged.resolveLineupPhotos()
+            merged.resolveLineupPhotos(previous: d)
             if d?.match.id != new.match.id || d?.match.status != new.match.status {
                 let sample = new.fetchedAt.map { Date(timeIntervalSince1970: $0 > 1e11 ? $0 / 1000 : $0) } ?? Date()
                 minuteStart = min(Date(), sample)
@@ -521,21 +521,25 @@ struct LineupSection: View {
                     Spacer()
                 }
                 Pitch(players: l.startXI.map(\.player), formation: l.formation, team: l.team, fixture: fixture)
-                if let coach = l.coach, let name = coach.name, !name.isEmpty {
+                if let coach = l.coach, coach.id != nil || coach.name?.isEmpty == false {
+                    let name = coach.name ?? ""
                     GlassCard {
                         HStack(spacing: 12) {
-                            let fallback = portraitAddress(id: coach.id, kind: "coachs")
                             let iraola = coach.id == 2108 && name.caseInsensitiveCompare("Andoni Iraola") == .orderedSame
                             Group {
                                 if iraola {
                                     Image("Coach2108").resizable().scaledToFill().frame(width:48,height:48).clipShape(Circle())
+                                        .accessibilityLabel(Text("صورة المدرب"))
+                                        .accessibilityIdentifier("portrait-pixels-coach-2108")
                                 } else {
-                                    RemoteImage(url:validPortrait(coach.photo) ?? fallback, alternateURL:fallback, fallback:"person.crop.square", size:48, circle:true)
+                                    PlayerPortrait(id: coach.id, photo: coach.photo, size: 48, circle: true, role: .coach)
                                 }
                             }.background(.primary.opacity(0.07), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("المدرب").font(.caption).foregroundStyle(.secondary)
-                                Text(verbatim: FootballNames.label(.coach,coach.id,name)).font(.subheadline.bold()).accessibilityIdentifier("lineup-coach-name")
+                                if !name.isEmpty {
+                                    Text(verbatim: FootballNames.label(.coach,coach.id,name)).font(.subheadline.bold()).accessibilityIdentifier("lineup-coach-name")
+                                }
                                 if iraola, let source = URL(string:"https://commons.wikimedia.org/wiki/File:Andoni_Iraola_in_a_press_conference_for_AFC_Bournemouth,_2026_(cropped).webp") {
                                     Link("AFC Bournemouth · CC BY 4.0",destination:source).font(.caption2).foregroundStyle(.secondary)
                                 }
@@ -548,7 +552,7 @@ struct LineupSection: View {
                         VStack(alignment: .leading, spacing: 10) {
                             SectionHeader(title: "الاحتياط", symbol: "arrow.up.arrow.down")
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 86), spacing: 8)], spacing: 12) {
-                                ForEach(Array(subs.enumerated()), id: \.offset) { _, entry in
+                                ForEach(subs, id: \.player.lineupIdentity) { entry in
                                     let p = entry.player
                                     VStack(spacing: 4) {
                                         PlayerPortrait(id: p.id, photo: p.portraitURL, size: 44, circle: true)
@@ -567,6 +571,7 @@ struct LineupSection: View {
                                         }
                                     }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
                                     .playerLink(id: p.id, origin: PlayerOrigin(team: l.team, league: fixture.league, fixture: fixture.id, name: p.name, number: p.number, position: p.pos, photo: p.portraitURL, matchStats: p.matchStats))
+                                    .playerPhotoAccessibility()
                                     .accessibilityIdentifier("lineup-sub-\(p.id.map(String.init) ?? p.name)")
                                 }
                             }

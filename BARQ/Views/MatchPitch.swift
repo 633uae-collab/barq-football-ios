@@ -34,7 +34,7 @@ struct Pitch: View {
                             let line = (rows[row] ?? []).sorted { $0.column < $1.column }
                             let depth = CGFloat(index) / CGFloat(max(1, keys.count - 1))
                             HStack(spacing: 1) {
-                                ForEach(Array(line.enumerated()), id: \.offset) { _, spot in
+                                ForEach(line, id: \.player.lineupIdentity) { spot in
                                     portrait(spot.player, size: min(46, geo.size.width * 0.72 / CGFloat(line.count)))
                                 }
                             }
@@ -60,7 +60,7 @@ struct Pitch: View {
             if !missing.isEmpty {
                 Text("لم يحدّد المصدر مواقع هؤلاء اللاعبين").font(.caption).foregroundStyle(.secondary)
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 76))]) {
-                    ForEach(Array(missing.enumerated()), id: \.offset) { _, p in portrait(p, size: 40) }
+                    ForEach(missing, id: \.lineupIdentity) { p in portrait(p, size: 40) }
                 }
             }
         }
@@ -84,6 +84,7 @@ struct Pitch: View {
                 .multilineTextAlignment(.center).minimumScaleFactor(0.85)
         }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
             .playerLink(id: p.id, origin: PlayerOrigin(team: team, league: fixture.league, fixture: fixture.id, name: p.name, number: p.number, position: p.pos, photo: p.portraitURL, matchStats: p.matchStats))
+            .playerPhotoAccessibility()
             .accessibilityIdentifier("lineup-player-\(p.id.map(String.init) ?? p.name)")
     }
 }

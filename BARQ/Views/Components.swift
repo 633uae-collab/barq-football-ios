@@ -44,10 +44,14 @@ final class ImageStore {
         }
     }
     private func isProviderPlaceholder(_ data: Data, url: URL) -> Bool {
-        guard data.count == 8624, url.host == "media.api-sports.io" else { return false }
-        // The upstream CDN returns this stock silhouette as a successful image response.
-        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() ==
-            "575e4487e3942dd820fe682e8b81f9c59b0b0d60265433ce5bd1884db4004035"
+        guard url.host == "media.api-sports.io" else { return false }
+        let expected: String
+        switch data.count {
+        case 8624: expected = "575e4487e3942dd820fe682e8b81f9c59b0b0d60265433ce5bd1884db4004035"
+        case 5192: expected = "2ff7d52a628fce5d954c58480dde4e47396db4bb405b7b7d6a6567134bf86422"
+        default: return false
+        }
+        return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined() == expected
     }
     func image(_ url: URL) async -> UIImage? {
         let key = url.absoluteString as NSString
@@ -96,52 +100,6 @@ final class ImageStore {
             return task
         }
         return await task.value
-    }
-}
-
-struct PlayerPortrait: View {
-    let id: Int?
-    let photo: String?
-    var sourceID: Int? = nil
-    var other: String? = nil
-    var size: CGFloat
-    var circle = false
-
-    private struct Credit: Decodable {
-        let url: String
-        let page: URL
-        let author: String
-        let license: String
-    }
-    private struct Response: Decodable { let id: Int; let portrait: Credit? }
-    @State private var credited: (id: Int, image: Credit)?
-    private var lookupID: Int? { sourceID ?? id }
-    private var asset: Credit? { credited?.id == lookupID ? credited?.image : nil }
-
-    var body: some View {
-        let urls = [asset?.url,validPortrait(photo),validPortrait(other),playerPortraitAddress(id),playerPortraitAddress(sourceID)].compactMap { $0 }
-        VStack(spacing: 2) {
-            RemoteImage(url: urls.first, otherURLs: Array(urls.dropFirst()), fallback: "person.crop.circle", size: size, circle: circle, onUnavailable: loadCredit)
-                .contextMenu {
-                    if let asset { Link("© " + asset.author + " · " + asset.license, destination: asset.page) }
-                }
-            if let asset, size >= 96 {
-                Link("© " + asset.author + " · " + asset.license, destination: asset.page)
-                    .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
-                    .accessibilityIdentifier("player-portrait-credit-\(lookupID ?? 0)")
-            }
-        }
-    }
-    private func loadCredit() async {
-        guard let lookupID, asset == nil, !Task.isCancelled else { return }
-        let path = "/api/player/\(lookupID)/portrait"
-        guard let response: Response = try? await API.shared.get(path, maxAge: 86400, attempts: 1),
-              response.id == lookupID, let credit = response.portrait, !Task.isCancelled,
-              credit.page.scheme == "https", credit.page.host == "commons.wikimedia.org",
-              let url = URL(string: credit.url), url.scheme == "https",
-              ["thumb.wikimedia.org","upload.wikimedia.org"].contains(url.host ?? ""),
-              await ImageStore.shared.image(url) != nil, !Task.isCancelled else { return }
-        credited = (lookupID, credit)
     }
 }
 

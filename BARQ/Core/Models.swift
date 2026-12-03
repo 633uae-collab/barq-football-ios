@@ -186,6 +186,9 @@ func playerPortraitAddress(_ id: Int?) -> String? {
     return portraitAddress(id: id, kind: "players")
 }
 extension LineupPlayer.P {
+    var lineupIdentity: String {
+        id.map(String.init) ?? [name, number.map(String.init) ?? "", grid ?? ""].joined(separator: "|")
+    }
     var alternatePortrait: String? { playerPortraitAddress(id) }
     var portraitURL: String? { validPortrait(photo) ?? alternatePortrait }
 }
@@ -211,9 +214,35 @@ struct MatchDetail: Codable {
     var standouts: [StarPlayer]?
     var players: [RatedTeam]?
 
-    mutating func resolveLineupPhotos() {
+    mutating func resolveLineupPhotos(previous: MatchDetail? = nil) {
+        var prior: [Lineup] = []
+        if let previous, previous.match.id == match.id, previous.match.home.id == match.home.id,
+           previous.match.away.id == match.away.id, !["CANC", "PST", "ABD"].contains(match.status.short) {
+            prior = previous.lineups
+            for side in prior where !lineups.contains(where: { $0.team.id == side.team.id }) {
+                lineups.append(side)
+            }
+        }
         for index in lineups.indices {
             let side = lineups[index].team.id
+            let old = prior.first { $0.team.id == side }
+            if let old {
+                if lineups[index].startXI.isEmpty {
+                    lineups[index].startXI = old.startXI
+                    if lineups[index].formation == nil { lineups[index].formation = old.formation }
+                }
+                if lineups[index].substitutes == nil { lineups[index].substitutes = old.substitutes }
+                if var coach = lineups[index].coach {
+                    if let id = coach.id, id == old.coach?.id {
+                        if coach.name?.isEmpty != false { coach.name = old.coach?.name }
+                        if validPortrait(coach.photo) == nil { coach.photo = old.coach?.photo }
+                    }
+                    lineups[index].coach = coach
+                } else { lineups[index].coach = old.coach }
+            }
+            let former = Dictionary(((old?.startXI ?? []) + (old?.substitutes ?? [])).compactMap { entry in
+                entry.player.id.map { ($0, entry.player) }
+            }, uniquingKeysWith: { first, _ in first })
             let entries = players?.first(where: { $0.team?.id == side })?.players ?? []
             let photos = Dictionary(entries.compactMap { player -> (Int, String)? in
                 guard let id = player.id, let url = validPortrait(player.photo) else { return nil }
@@ -221,8 +250,9 @@ struct MatchDetail: Codable {
             }, uniquingKeysWith: { first, _ in first })
             func resolved(_ entry: LineupPlayer) -> LineupPlayer {
                 var copy = entry
-                if validPortrait(copy.player.photo) == nil, let id = copy.player.id {
-                    copy.player.photo = photos[id]
+                if let id = copy.player.id {
+                    if validPortrait(copy.player.photo) == nil { copy.player.photo = photos[id] ?? former[id]?.photo }
+                    if copy.player.matchStats == nil { copy.player.matchStats = former[id]?.matchStats }
                 }
                 return copy
             }
