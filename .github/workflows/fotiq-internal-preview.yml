@@ -34,13 +34,13 @@ jobs:
       - name: Verify the exact source of the completed iPhone regression suite
         run: |
           set -eu
-          git diff --exit-code 7b58f2c024df60fc6fc0cedf09d20bfcd6a3bee1 HEAD -- . ':!.github/workflows/fotiq-internal-preview.yml' ':!ci/internal-preview.mjs'
+          git diff --exit-code 31a74abdc6772e669105a637c53646ede21140de HEAD -- . ':!.github/workflows/fotiq-internal-preview.yml' ':!ci/internal-preview.mjs'
       - name: Require successful execution on the iPhone 17 Pro
         uses: actions/github-script@v7
         with:
           script: |
-            const { data } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: 47004245737 })
-            if (data.head_sha !== '7b58f2c024df60fc6fc0cedf09d20bfcd6a3bee1' || data.path !== '.github/workflows/live-match-review.yml' || data.conclusion !== 'success') {
+            const { data } = await github.rest.actions.getWorkflowRun({ ...context.repo, run_id: 47006801556 })
+            if (data.head_sha !== '31a74abdc6772e669105a637c53646ede21140de' || data.path !== '.github/workflows/live-match-review.yml' || data.conclusion !== 'success') {
               throw new Error('The reviewed live match and player screens must pass on this release source')
             }
   internal:
