@@ -28,17 +28,17 @@ struct PlayerCareer: View {
                                 HStack(spacing:10) {
                                     if let u=s.team.logo { RemoteImage(url:u,size:40) }
                                     VStack(alignment:.leading,spacing:5) {
-                                        Text(verbatim:s.team.name ?? "—").font(.headline)
+                                        Text(verbatim:(national ? s.team.name.map(FootballNames.country) : s.team.label(.club)) ?? "—").font(.headline)
                                         if let first=s.seasons.min(),let last=s.seasons.max() {
-                                            Text(verbatim:currentClub != nil && currentClub == s.team.id ? "\(first) – الآن" : first==last ? String(first) : "\(first) – \(last)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                                            Text(verbatim:currentClub != nil && currentClub == s.team.id ? "\(first) – " + L.s("الآن") : first==last ? String(first) : "\(first) – \(last)").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                                         }
                                         ForEach(Array((s.arrivals ?? []).enumerated()),id:\.offset) { _,a in
-                                            Text(verbatim:[a.date,a.type].compactMap { $0 }.joined(separator:" · ")).font(.caption)
+                                            Text(verbatim:[a.date,a.type.map(FootballTerm.value)].compactMap { $0 }.joined(separator:" · ")).font(.caption)
                                         }
                                         let total = s.team.id.flatMap { totals[$0] } ?? s
-                                        let stats = [total.apps.map { "\($0) مباراة" },total.goals.map { "\($0) هدف" },total.assists.map { "\($0) صناعة" }].compactMap { $0 }
+                                        let stats = [total.apps.map { "\($0) " + L.s("مباراة") },total.goals.map { "\($0) " + L.s("هدف") },total.assists.map { "\($0) " + L.s("صناعة") }].compactMap { $0 }
                                         if !stats.isEmpty { Text(verbatim:stats.joined(separator:"  ·  ")).font(.caption) }
-                                        if let source=total.scope { Text(verbatim:[source,total.asOf].compactMap { $0 }.joined(separator:" · ")).font(.caption2).foregroundStyle(.secondary) }
+                                        if let source=total.scope { Text(verbatim:[FootballTerm.value(source),total.asOf].compactMap { $0 }.joined(separator:" · ")).font(.caption2).foregroundStyle(.secondary) }
                                         if let teamID=s.team.id, playerID < 4_000_000_000, totals[teamID] == nil, stats.isEmpty {
                                             if selected==teamID { ProgressView() }
                                             else { Button(failed==teamID ? "إعادة المحاولة" : "إحصائيات الفترة") { selected=teamID }.font(.caption) }
@@ -98,7 +98,7 @@ struct PlayerHonours: View {
                 if rows.isEmpty { PlayerEmpty(text:"لا توجد إنجازات منشورة لهذا اللاعب") }
                 else {
                     let count=rows.reduce(0) { $0 + $1.seasons.count }
-                    Text(verbatim:"\(count) إنجازات موثّقة").font(.subheadline).foregroundStyle(.secondary)
+                    Text(verbatim:"\(count) " + L.s("إنجازات موثّقة")).font(.subheadline).foregroundStyle(.secondary)
                     ForEach([false,true],id:\.self) { personal in
                         let group=rows.filter { ($0.individual == true) == personal }
                         if !group.isEmpty {
@@ -112,7 +112,7 @@ struct PlayerHonours: View {
                                                 if let source=pic.source { Link(pic.credit,destination:source).font(.caption2).foregroundStyle(.secondary) }
                                                 if let l=pic.license,let url=URL(string:"https://creativecommons.org/licenses/"+l+"/") { Link("ترخيص الصورة",destination:url).font(.caption2) }
                                             }
-                                            Text(verbatim:h.name).font(.headline)
+                                            Text(verbatim:FootballNames.label(.league,nil,h.name)).font(.headline)
                                             Text(verbatim:"×\(h.seasons.count)").font(.title2.bold().monospacedDigit()).foregroundStyle(Color.accentColor)
                                             Text(verbatim:h.seasons.sorted(by:>).joined(separator:" · ")).font(.caption)
                                         }.padding(16).frame(width:212,alignment:.leading).glassEffect(.regular,in:.rect(cornerRadius:22))
@@ -134,8 +134,8 @@ struct PlayerUpdates: View {
         return matches.compactMap { game in
             guard let fixture = game.fixture, fixture.isDone, fixture.kickoff >= cutoff, fixture.kickoff <= Date(),
                   let goals = game.goals, goals > 0 else { return nil }
-            let title = goals == 1 ? "هدف أمام "+game.opponent : "\(goals) أهداف أمام "+game.opponent
-            return .init(title:title,date:game.date,category:"match",detail:game.league,source:"مجريات المباراة",url:nil,fixtureId:game.id)
+            let title = goals == 1 ? L.s("هدف أمام") + " " + FootballNames.label(.club,nil,game.opponent) : "\(goals) " + L.s("أهداف أمام") + " " + FootballNames.label(.club,nil,game.opponent)
+            return .init(title:title,date:game.date,category:"match",detail:game.league.map { FootballNames.label(.league,nil,$0) },source:"مجريات المباراة",url:nil,fixtureId:game.id)
         }
     }
     private func kind(_ s:String) -> String { ["transfer":"انتقال مؤكّد","rumour":"شائعة","quote":"تصريح","news":"خبر","match":"أداء اللاعب"][s] ?? s }
@@ -148,12 +148,12 @@ struct PlayerUpdates: View {
                 ForEach(Array(news.enumerated()),id:\.offset) { _, n in
                     GlassCard(radius:18) {
                         VStack(alignment:.leading,spacing:7) {
-                            HStack { Text(verbatim:kind(n.category)).foregroundStyle(n.category=="rumour" ? Color.orange : Color.accentColor); Spacer(); Text(verbatim:String(n.date.prefix(10))).foregroundStyle(.secondary) }.font(.caption.bold())
-                            Text(verbatim:n.title).font(.headline)
-                            if let detail=n.detail { Text(verbatim:detail).font(.subheadline) }
+                            HStack { Text(verbatim:L.s(kind(n.category))).foregroundStyle(n.category=="rumour" ? Color.orange : Color.accentColor); Spacer(); Text(verbatim:String(n.date.prefix(10))).foregroundStyle(.secondary) }.font(.caption.bold())
+                            Text(verbatim:(L.lang == "en" ? n.titleEn : n.titleAr) ?? FootballTerm.value(n.title)).font(.headline)
+                            if let detail=n.detail { Text(verbatim:FootballTerm.value(detail)).font(.subheadline) }
                             if let id=n.fixtureId { NavigationLink(value:Route.match(id)) { Label("تفاصيل المباراة",systemImage:"sportscourt") }.font(.caption) }
                             else if let s=n.url, let u=URL(string:s), u.scheme=="https" { Link(n.source,destination:u).font(.caption) }
-                            else { Text(verbatim:n.source).font(.caption).foregroundStyle(.secondary) }
+                            else { Text(verbatim:L.s(n.source)).font(.caption).foregroundStyle(.secondary) }
                         }
                     }
                 }
@@ -161,8 +161,8 @@ struct PlayerUpdates: View {
                 let injuries=(data.injuries ?? []).sorted { $0.start > $1.start }
                 if injuries.isEmpty { PlayerEmpty(text:"لا توجد بيانات إصابات منشورة") }
                 ForEach(Array(injuries.enumerated()),id:\.offset) { _,i in
-                    GlassCard { VStack(alignment:.leading) { Text(verbatim:i.type).font(.headline); Text(verbatim:[i.start,i.end].compactMap { $0 }.joined(separator:" – ")).font(.caption)
-                        if let d=i.confirmedReturn { Text(verbatim:"العودة المؤكّدة · "+d).font(.caption) } } }
+                    GlassCard { VStack(alignment:.leading) { Text(verbatim:FootballTerm.value(i.type)).font(.headline); Text(verbatim:[i.start,i.end].compactMap { $0 }.joined(separator:" – ")).font(.caption)
+                        if let d=i.confirmedReturn { Text(verbatim:L.s("العودة المؤكّدة") + " · " + d).font(.caption) } } }
                 }
                 SectionHeader(title:"القيمة السوقية",symbol:"chart.line.uptrend.xyaxis")
                 let history=(data.valuations ?? []).sorted { $0.year < $1.year }
@@ -202,11 +202,11 @@ struct PlayerComparison: View {
                 VStack(alignment:.leading,spacing:12) {
                     TextField("ابحث عن لاعب",text:$q).textFieldStyle(.roundedBorder)
                     if waiting { ProgressView() }
-                    if let error { Text(verbatim:error).font(.footnote) }
+                    if let error { Text(verbatim:L.s(error)).font(.footnote) }
                     if let peer {
-                        HStack { Text(verbatim:name); Spacer(); Text(verbatim:peer.name) }.font(.headline)
+                        HStack { Text(verbatim:name); Spacer(); Text(verbatim:FootballNames.label(.player,peer.id,peer.name)) }.font(.headline)
                         if let stat, let other {
-                            Text(verbatim:[stat.league?.name,season.map(String.init)].compactMap { $0 }.joined(separator:" · ")).font(.caption)
+                            Text(verbatim:[stat.league?.label(.league),season.map(String.init)].compactMap { $0 }.joined(separator:" · ")).font(.caption)
                             let rows=PlayerMetric.list(stat), peers=PlayerMetric.list(other)
                             ForEach(rows) { r in
                                 if let second=peers.first(where:{ $0.id == r.id }) {
@@ -215,7 +215,7 @@ struct PlayerComparison: View {
                             }
                         } else if !waiting && error == nil { PlayerEmpty(text:"لا توجد إحصائيات مشتركة لهذه البطولة والموسم") }
                     } else {
-                        ForEach(results) { r in Button { peer=r } label: { HStack { RemoteImage(url:r.photo,fallback:"person.crop.circle",size:36); Text(verbatim:r.name) } }.buttonStyle(.plain) }
+                        ForEach(results) { r in Button { peer=r } label: { HStack { RemoteImage(url:r.photo,fallback:"person.crop.circle",size:36); Text(verbatim:FootballNames.label(.player,r.id,r.name)) } }.buttonStyle(.plain) }
                     }
                 }.padding()
             }.screenBackground().navigationTitle("مقارنة اللاعبين").navigationBarTitleDisplayMode(.inline)
@@ -226,10 +226,12 @@ struct PlayerComparison: View {
                 guard q.trimmingCharacters(in:.whitespacesAndNewlines).count >= 3 else { return }
                 do {
                     try await Task.sleep(for:.milliseconds(350))
-                    var c=URLComponents(); c.path="/api/search"; c.queryItems=[.init(name:"q",value:q)]
+                    var c=URLComponents(); c.path="/api/search"; c.queryItems=[.init(name:"q",value:FootballNames.query(q))]
+                    results=FootballNames.localPlayers(q).filter { $0.id != id }
                     let response: SearchResponse=try await API.shared.get(c.string ?? "",maxAge:600)
                     try Task.checkCancellation()
-                    results=response.players.filter { $0.id != id }
+                    let provided=Set(response.players.map(\.id))
+                    results=response.players.filter { $0.id != id } + results.filter { !provided.contains($0.id) }
                     if results.isEmpty { error="لا توجد نتائج" }
                 } catch { if !Task.isCancelled { self.error=error.localizedDescription } }
             }.task(id:peer?.id) {

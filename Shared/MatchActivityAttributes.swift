@@ -12,6 +12,12 @@ struct MatchActivityAttributes: ActivityAttributes {
         var lastEvent: String?      // e.g. "هدف - صلاح 63'"
         var insight: String?        // latest AI analyst line, data-backed
     }
+    struct Labels: Codable, Hashable {
+        var home: String
+        var away: String
+        var league: String
+    }
+    var names: [String:Labels]? = nil
     var fixtureId: Int
     var league: String
     var homeName: String

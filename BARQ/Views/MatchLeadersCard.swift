@@ -78,7 +78,7 @@ struct MatchLeadersCard: View {
                         }
                     }
                     if let season = fixture.league.season {
-                        Text(verbatim: "\(fixture.league.name) · \(season)")
+                        Text(verbatim: "\(fixture.league.label) · \(season)")
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                 } else if fixture.league.season != nil && squads.count + failed.count < 2 {
@@ -138,14 +138,14 @@ struct MatchLeadersCard: View {
                     }
                 }
             if let leader {
-                Text(verbatim: leader.name).font(.caption.bold()).lineLimit(3)
+                Text(verbatim: FootballNames.label(.player,leader.id,leader.name)).font(.caption.bold()).lineLimit(3)
                     .accessibilityIdentifier("match-leader-\(team.id)")
             } else if squads[team.id] == nil && !failed.contains(team.id) {
                 ProgressView().controlSize(.small)
             } else {
                 Text("—").foregroundStyle(.secondary)
             }
-            Text(verbatim: team.name).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            Text(verbatim: team.label).font(.caption2).foregroundStyle(.secondary).lineLimit(2)
         }.multilineTextAlignment(.center).frame(maxWidth: .infinity)
         .playerLink(id: leader?.id, origin: PlayerOrigin(team: team, league: fixture.league, fixture: fixture.id,
             name: leader?.name ?? "", number: leader?.number ?? rosterPlayer?.number, position: rosterPlayer?.pos,

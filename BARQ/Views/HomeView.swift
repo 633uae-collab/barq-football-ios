@@ -377,22 +377,22 @@ struct HeroCard: View {
         VStack(spacing: 10) {
             HStack {
                 RemoteImage(url: f.league.logo, fallback: "trophy", size: 20)
-                Text(f.league.name).font(.caption.weight(.semibold)).lineLimit(1)
+                Text(f.league.label).font(.caption.weight(.semibold)).lineLimit(1)
                 Spacer()
                 Text("\(rank) من \(total)").font(.caption.bold()).monospacedDigit()
                     .padding(.horizontal, 8).padding(.vertical, 3).glassEffect(.regular, in: .capsule)
             }
             HStack {
-                VStack(spacing: 6) { RemoteImage(url: f.home.logo, size: 52); TeamName(name: f.home.name) }.frame(maxWidth: .infinity)
+                VStack(spacing: 6) { RemoteImage(url: f.home.logo, size: 52); TeamName(name: f.home.label) }.frame(maxWidth: .infinity)
                 VStack(spacing: 6) {
                     FixtureScore(f: f).font(.system(size: 30, weight: .heavy, design: .rounded)).monospacedDigit()
 
                     StatusBadge(f: f)
                     if !Calendar.current.isDateInToday(f.kickoff) { Text(Fmt.dateLabel(f.kickoff)).font(.caption2).foregroundStyle(.secondary) }
                 }
-                VStack(spacing: 6) { RemoteImage(url: f.away.logo, size: 52); TeamName(name: f.away.name) }.frame(maxWidth: .infinity)
+                VStack(spacing: 6) { RemoteImage(url: f.away.logo, size: 52); TeamName(name: f.away.label) }.frame(maxWidth: .infinity)
             }
-            if let v = f.venue { Label(v, systemImage: "sportscourt").font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
+            if let v = f.venue { Label(FootballNames.label(.venue,nil,v), systemImage: "sportscourt").font(.caption2).foregroundStyle(.secondary).lineLimit(1) }
         }
         .padding(.horizontal, 16).padding(.vertical, 12)
         .background {
@@ -430,7 +430,7 @@ struct LiveTicker: View {
                                 .frame(minHeight: 48)
                                 .contentShape(.capsule)
                                 .accessibilityElement(children: .combine)
-                                .accessibilityLabel(Text(verbatim: "\(f.home.name): \(f.goals.home.map(String.init) ?? "–")؛ \(f.away.name): \(f.goals.away.map(String.init) ?? "–")"))
+                                .accessibilityLabel(Text(verbatim: "\(f.home.label): \(f.goals.home.map(String.init) ?? "–")؛ \(f.away.label): \(f.goals.away.map(String.init) ?? "–")"))
                                 .glassEffect(.regular.interactive(), in: .capsule)
                             }.buttonStyle(.plain)
                         }
@@ -448,11 +448,11 @@ struct InsightCard: View {
             VStack(alignment: .leading, spacing: 8) {
                 HStack {
                     Image(systemName: insight.symbol).font(.title3).foregroundStyle(.cyan)
-                    Text(insight.title).font(.subheadline.bold()).lineLimit(2)
+                    Text(insight.displayTitle).font(.subheadline.bold()).lineLimit(2)
                     Spacer()
                     Text("\(insight.minute)'").font(.caption.bold()).monospacedDigit()
                 }
-                Text(insight.body).font(.callout).foregroundStyle(.secondary)
+                Text(insight.displayBody).font(.callout).foregroundStyle(.secondary)
                 if let n = insight.nums, !n.isEmpty {
                     HStack(spacing: 10) {
                         ForEach(n.keys.sorted(), id: \.self) { k in

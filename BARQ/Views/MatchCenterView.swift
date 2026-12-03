@@ -91,7 +91,7 @@ struct MatchCenterView: View {
             }
         }
         .screenBackground()
-        .navigationTitle(d.map { "\($0.match.home.name) × \($0.match.away.name)" } ?? "المباراة")
+        .navigationTitle(d.map { "\($0.match.home.label) × \($0.match.away.label)" } ?? "المباراة")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             if let f = d?.match {
@@ -177,9 +177,9 @@ struct Scoreboard: View {
                 VStack(spacing: 2) {
                     HStack(spacing: 5) {
                         RemoteImage(url: f.league.logo, fallback: "trophy", size: 17)
-                        Text(f.league.name).font(.caption.weight(.semibold))
+                        Text(f.league.label).font(.caption.weight(.semibold))
                     }
-                    if let round = f.league.round { Text(round).font(.caption2).foregroundStyle(.secondary) }
+                    if let round = f.league.round { Text(FootballTerm.value(round)).font(.caption2).foregroundStyle(.secondary) }
                 }
             }.buttonStyle(.plain)
             HStack(alignment: .top) {
@@ -196,7 +196,7 @@ struct Scoreboard: View {
                     } else if f.status.short == "TBD" {
                         Text("التوقيت غير مؤكد").font(.caption)
                     } else {
-                        Text(verbatim: f.status.long ?? f.status.short).font(.caption)
+                        Text(verbatim: f.status.label).font(.caption)
                     }
                     if f.status.short != "NS" { Text(Fmt.dateLabel(f.kickoff)).font(.caption2).foregroundStyle(.secondary) }
                 }
@@ -239,7 +239,7 @@ struct Scoreboard: View {
 
     func team(_ t: TeamRef) -> some View {
         NavigationLink(value: Route.team(t.id)) {
-            VStack(spacing: 8) { RemoteImage(url: t.logo, size: 58); Text(t.name).accessibilityIdentifier("score-team-\(f.id)-\(t.id)").font(.subheadline.bold()).multilineTextAlignment(.center) }.frame(maxWidth: .infinity)
+            VStack(spacing: 8) { RemoteImage(url: t.logo, size: 58); Text(t.label).accessibilityIdentifier("score-team-\(f.id)-\(t.id)").font(.subheadline.bold()).multilineTextAlignment(.center) }.frame(maxWidth: .infinity)
         }.buttonStyle(.plain)
     }
 }
@@ -386,7 +386,7 @@ struct TimelineSection: View {
                 }, id: \.key) { item in
                     switch item.row {
                     case .marker(let m): marker(m).accessibilityElement(children: .combine).accessibilityIdentifier("tl-\(item.key)")
-                    case .event(_, let e): eventRow(e).accessibilityElement(children: .combine).accessibilityIdentifier("tl-\(item.key)")
+                    case .event(_, let e): eventRow(e).accessibilityElement(children: .contain).accessibilityIdentifier("tl-\(item.key)")
                     }
                 }
             }
@@ -416,25 +416,32 @@ struct TimelineSection: View {
         HStack(alignment: .top, spacing: 6) {
             if e.type.lowercased() == "goal" {
                 goalIcon(e)
+            } else if e.type.lowercased() == "var" {
+                VARDecisionMark(decision: VARDecision(e.detail))
             } else if !isSub, let icon = symbol(e) {
                 Image(systemName: icon).foregroundStyle(color(e)).font(.subheadline)
             }
             VStack(alignment: .leading, spacing: 2) {
                 if isSub {
                     // API-Football subst: `player` comes on, `assist` goes off (same mapping the app used before).
-                    subLine(e.player?.name ?? e.team.name, inbound: true)
-                    if let a = e.assist?.name { subLine(a, inbound: false) }
+                    subLine(e.player?.label() ?? e.team.label, inbound: true).playerLink(id:e.player?.id, origin:origin(e.player,e))
+                    if let a = e.assist?.label() { subLine(a, inbound: false).playerLink(id:e.assist?.id, origin:origin(e.assist,e)) }
                 } else {
-                    Text(verbatim: e.player?.name ?? e.team.name).font(.caption.weight(.semibold))
+                    Text(verbatim: e.player?.label() ?? e.team.label).font(.caption.weight(.semibold))
                         .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                    if e.type.lowercased() == "goal", !(e.detail ?? "").lowercased().contains("penalty"), !(e.detail ?? "").lowercased().contains("own"), let a = e.assist?.name, !a.isEmpty { Text("صناعة: \(a)").font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
-                    else if e.type.lowercased() == "var", let det = e.detail { Text(verbatim: det).font(.caption2).foregroundStyle(.secondary).lineLimit(2) }
+                        .playerLink(id:e.player?.id, origin:origin(e.player,e))
+                    if e.type.lowercased() == "goal", !(e.detail ?? "").lowercased().contains("penalty"), !(e.detail ?? "").lowercased().contains("own"), let a = e.assist?.label(), !a.isEmpty { Text("صناعة: \(a)").font(.caption2).foregroundStyle(.secondary).lineLimit(2).playerLink(id:e.assist?.id,origin:origin(e.assist,e)) }
+                    else if e.type.lowercased() == "var" { Text(verbatim:L.s(VARDecision(e.detail).wording)).font(.caption2).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.9) }
                 }
             }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 7).padding(.vertical, 5)
         .glassEffect(.regular, in: .rect(cornerRadius: 12))
+    }
+
+    private func origin(_ person: NamedRef?, _ event: MatchEvent) -> PlayerOrigin {
+        PlayerOrigin(team:event.team, league:d.match.league, fixture:d.match.id, name:person?.name ?? "", photo:person?.photo)
     }
 
     func subLine(_ name: String, inbound: Bool) -> some View {
@@ -488,7 +495,7 @@ struct TimelineSection: View {
         }
     }
     func color(_ e: MatchEvent) -> Color {
-        if e.type.lowercased() == "card" { return (e.detail ?? "").contains("Red") ? .red : .yellow }
+        if e.type.lowercased() == "card" { return (e.detail ?? "").localizedCaseInsensitiveContains("red") ? .red : .yellow }
         return .secondary
     }
 }
@@ -503,12 +510,12 @@ struct LineupSection: View {
             VStack(spacing: 12) {
                 if lineups.count > 1 {
                     Picker("الفريق", selection: Binding(get: { l.team.id }, set: { selectedTeam = $0 })) {
-                        ForEach(lineups, id: \.team.id) { team in Text(team.team.name).tag(team.team.id) }
+                        ForEach(lineups, id: \.team.id) { team in Text(team.team.label).tag(team.team.id) }
                     }.pickerStyle(.segmented)
                 }
                 HStack {
                     RemoteImage(url: l.team.logo, size: 24)
-                    Text(l.team.name).font(.subheadline.bold()).lineLimit(1)
+                    Text(l.team.label).font(.subheadline.bold()).lineLimit(1)
                     Text(l.status == "official" ? "تشكيلة رسمية" : l.status == "expected" ? "تشكيلة متوقعة" : "حالة التشكيلة غير مؤكدة")
                         .font(.caption).foregroundStyle(.secondary)
                     Spacer()
@@ -528,7 +535,7 @@ struct LineupSection: View {
                             }.background(.primary.opacity(0.07), in: Circle())
                             VStack(alignment: .leading, spacing: 3) {
                                 Text("المدرب").font(.caption).foregroundStyle(.secondary)
-                                Text(verbatim: name).font(.subheadline.bold()).accessibilityIdentifier("lineup-coach-name")
+                                Text(verbatim: FootballNames.label(.coach,coach.id,name)).font(.subheadline.bold()).accessibilityIdentifier("lineup-coach-name")
                                 if iraola, let source = URL(string:"https://commons.wikimedia.org/wiki/File:Andoni_Iraola_in_a_press_conference_for_AFC_Bournemouth,_2026_(cropped).webp") {
                                     Link("AFC Bournemouth · CC BY 4.0",destination:source).font(.caption2).foregroundStyle(.secondary)
                                 }
@@ -553,7 +560,7 @@ struct LineupSection: View {
                                                         .background(Color("BrandGreen"), in: Capsule())
                                                 }
                                             }
-                                        Text(verbatim: p.name).font(.caption.weight(.semibold))
+                                        Text(verbatim: p.label).font(.caption.weight(.semibold))
                                             .multilineTextAlignment(.center).lineLimit(2)
                                         if let position = p.pos {
                                             positionLabel(position).font(.caption2).foregroundStyle(.secondary)
@@ -615,7 +622,7 @@ enum StatName {
         "Shots insidebox": "تسديدات داخل الصندوق", "Shots outsidebox": "تسديدات خارج الصندوق", "Fouls": "الأخطاء", "Corner Kicks": "الركنيات", "Offsides": "التسلل",
         "Ball Possession": "الاستحواذ", "Yellow Cards": "بطاقات صفراء", "Red Cards": "بطاقات حمراء", "Goalkeeper Saves": "تصديات الحارس", "Total passes": "التمريرات",
         "Passes accurate": "تمريرات دقيقة", "Passes %": "دقة التمرير", "expected_goals": "الأهداف المتوقعة xG", "goals_prevented": "أهداف منعها الحارس"]
-    static func ar(_ k: String) -> String { (UserDefaults.standard.string(forKey: "lang") ?? "ar") == "en" ? k : (map[k] ?? k) }
+    static func ar(_ k: String) -> String { DisplayLanguage.shared.code == "en" ? k : (map[k] ?? k) }
 }
 
 struct H2HSection: View {
@@ -660,9 +667,9 @@ struct PredictionSection: View {
                     Label("احتمالات تقديرية للفوز (API-SPORTS)", systemImage: "chart.pie").font(.headline)
                     Text("تقدير إحصائي وليس نتيجة مؤكدة").font(.caption).foregroundStyle(.secondary)
                     Chart {
-                        BarMark(x: .value("p", pct(pc.home)), y: .value("t", t.home.name)).foregroundStyle(.blue)
+                        BarMark(x: .value("p", pct(pc.home)), y: .value("t", FootballNames.label(.club,t.home.id,t.home.name))).foregroundStyle(.blue)
                         BarMark(x: .value("p", pct(pc.draw)), y: .value("t", L.s("تعادل"))).foregroundStyle(.gray)
-                        BarMark(x: .value("p", pct(pc.away)), y: .value("t", t.away.name)).foregroundStyle(.purple)
+                        BarMark(x: .value("p", pct(pc.away)), y: .value("t", FootballNames.label(.club,t.away.id,t.away.name))).foregroundStyle(.purple)
                     }
                     .chartXScale(domain: 0...100).frame(height: 140)
                     if let a = p.advice { Label("نصيحة تقديرية: \(a)", systemImage: "lightbulb").font(.callout) }
@@ -698,7 +705,7 @@ struct WhyList: View {
                     let a = Double((c[k]?.away ?? "0").replacingOccurrences(of: "%", with: "")) ?? 0
                     HStack {
                         Text(Self.names[k] ?? k).frame(width: 90, alignment: .leading)
-                        Text(h > a ? t.home.name : (a > h ? t.away.name : L.s("متساوي"))).bold()
+                        Text(h > a ? t.home.label : (a > h ? t.away.label : L.s("متساوي"))).bold()
                         Spacer()
                         Text("\(Int(h))% - \(Int(a))%").monospacedDigit().foregroundStyle(.secondary)
                     }.font(.caption)

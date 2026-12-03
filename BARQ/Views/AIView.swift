@@ -31,7 +31,7 @@ struct AnalystInsightsView: View {
                 if !top.isEmpty {
                     SectionHeader(title: "توقعات ومقارنة الفرق", symbol: "shield.lefthalf.filled")
                     Picker("المباراة", selection: $compare) {
-                        ForEach(top) { Text("\($0.home.name) × \($0.away.name)").tag(Optional($0)) }
+                        ForEach(top) { Text("\($0.home.label) × \($0.away.label)").tag(Optional($0)) }
                     }.pickerStyle(.menu).buttonStyle(.glass)
                     if let c = compare { PredictionSection(fixtureId: c.id).id(c.id) }
                 }
@@ -63,7 +63,7 @@ struct AnalystInsightsView: View {
             BrandHeading(symbol: "sparkles", title: "المحلل الذكي")
             Text("يتابع \(feed?.tracking ?? 0) مباراة مباشرة الآن").font(.subheadline).foregroundStyle(.secondary)
             Button {
-                let text = feed?.insights.first.map { "\($0.title). \($0.body)" } ?? L.s("لا توجد تحليلات حالياً")
+                let text = feed?.insights.first.map { "\($0.displayTitle). \($0.displayBody)" } ?? L.s("لا توجد تحليلات حالياً")
                 let u = AVSpeechUtterance(string: text); u.voice = AVSpeechSynthesisVoice(language: store.lang == "en" ? "en-US" : "ar-SA")
                 speaker.speak(u)
             } label: { Label("اسمع آخر تحليل", systemImage: "speaker.wave.2") }
@@ -96,7 +96,7 @@ struct PlayerCompare: View {
     }
     func card(_ p: TopPlayer) -> some View {
         NavigationLink(value: Route.player(p.id)) {
-            VStack { RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 64, circle: true); Text(p.name).font(.caption.bold()).lineLimit(1) }.frame(maxWidth: .infinity)
+            VStack { RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 64, circle: true); Text(p.label).font(.caption.bold()).lineLimit(1) }.frame(maxWidth: .infinity)
         }.buttonStyle(.plain)
     }
     func row(_ t: LocalizedStringKey, _ x: Int, _ y: Int) -> some View {

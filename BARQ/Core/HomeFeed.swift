@@ -109,7 +109,7 @@ enum HomeFeed {
             if let name = meta?.ar, !name.isEmpty { return name }
             if let name = arabicNames[league.id] { return name }
         }
-        return league.name
+        return FootballNames.label(.league,league.id,league.name,language:language)
     }
 
     /// Upcoming only (not started, kickoff in the future), soonest first, no duplicates.

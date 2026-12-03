@@ -7,8 +7,8 @@ enum PlayerStyle {
     static func country(_ name: String) -> String {
         let en = Locale(identifier: "en")
         let homeNations = ["England":"🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}", "Wales":"🏴\u{E0067}\u{E0062}\u{E0077}\u{E006C}\u{E0073}\u{E007F}", "Scotland":"🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}"]
-        if let flag = homeNations[name] { return "\(flag) \(name)" }
-        guard let code = Locale.Region.isoRegions.first(where: { en.localizedString(forRegionCode: $0.identifier)?.caseInsensitiveCompare(name) == .orderedSame || $0.identifier == name.uppercased() })?.identifier else { return name }
+        if let flag = homeNations[name] { return "\(flag) " + FootballNames.country(name) }
+        guard let code = Locale.Region.isoRegions.first(where: { en.localizedString(forRegionCode: $0.identifier)?.caseInsensitiveCompare(name) == .orderedSame || $0.identifier == name.uppercased() })?.identifier else { return FootballNames.country(name) }
         let flag = code.uppercased().unicodeScalars.compactMap { UnicodeScalar(127397 + $0.value) }.map(String.init).joined()
         return flag + " " + (Locale(identifier: L.lang).localizedString(forRegionCode: code) ?? name)
     }
@@ -19,7 +19,7 @@ enum PlayerStyle {
         if height && input.contains("'") { n = (n * 12 + (values.dropFirst().first ?? 0)) * 2.54 }
         else if !height && input.lowercased().contains("lb") { n *= 0.45359237 }
         else if height && input.hasSuffix(" m") { n *= 100 }
-        return "\(Int(n.rounded())) " + (height ? "سم" : "كغ")
+        return "\(Int(n.rounded())) " + (height ? L.s("سم") : L.s("كغ"))
     }
     static func tint(_ image: UIImage) -> Color? {
         guard let cg = image.cgImage else { return nil }
@@ -140,7 +140,7 @@ struct PlayerFormChart: View {
                                 }
                                 let rival = game.fixture.map { $0.home.id == teamID ? $0.away.logo : $0.home.logo } ?? game.opponentLogo
                                 NavigationLink(value: Route.match(game.id)) { RemoteImage(url: rival, size: 23) }
-                                    .accessibilityLabel(game.opponent).position(x:slot*(CGFloat(i)+0.5),y:133)
+                                    .accessibilityLabel(FootballNames.label(.club,nil,game.opponent)).position(x:slot*(CGFloat(i)+0.5),y:133)
                             }
                         }
                     }.frame(height:151).environment(\.layoutDirection,.leftToRight)
@@ -158,13 +158,13 @@ struct PlayerGameRow: View {
         NavigationLink(value: Route.match(game.id)) {
             GlassCard(radius: 18, interactive: true) {
                 VStack(alignment: .leading, spacing: 7) {
-                    HStack { Text(verbatim: game.league ?? ""); Spacer(); Text(verbatim: String(game.date.prefix(10))) }.font(.caption2).foregroundStyle(.secondary)
+                    HStack { Text(verbatim: game.league.map { FootballNames.label(.league,nil,$0) } ?? ""); Spacer(); Text(verbatim: String(game.date.prefix(10))) }.font(.caption2).foregroundStyle(.secondary)
                     if let f = game.fixture {
-                        HStack(spacing: 5) { RemoteImage(url: f.home.logo, size: 22); Text(verbatim:f.home.name).lineLimit(2); Spacer(); FixtureScore(f:f); Spacer(); Text(verbatim:f.away.name).lineLimit(2); RemoteImage(url:f.away.logo,size:22) }.font(.caption.bold())
+                        HStack(spacing: 5) { RemoteImage(url: f.home.logo, size: 22); Text(verbatim:f.home.label).lineLimit(2); Spacer(); FixtureScore(f:f); Spacer(); Text(verbatim:f.away.label).lineLimit(2); RemoteImage(url:f.away.logo,size:22) }.font(.caption.bold())
                     } else {
-                        HStack { RemoteImage(url:team?.logo,size:22); RemoteImage(url:game.opponentLogo,size:22); Text(verbatim:game.opponent).font(.subheadline.bold()) }
+                        HStack { RemoteImage(url:team?.logo,size:22); RemoteImage(url:game.opponentLogo,size:22); Text(verbatim:FootballNames.label(.club,nil,game.opponent)).font(.subheadline.bold()) }
                     }
-                    let foot = [game.starter.map { $0 ? "أساسي" : "بديل" },game.minutes.map { "\($0) د" },game.rating.map { "تقييم \($0)" },game.goals.map { "أهداف \($0)" },game.assists.map { "صناعة \($0)" }].compactMap { $0 }.joined(separator:"  ·  ")
+                    let foot = [game.starter.map { L.s($0 ? "أساسي" : "بديل") },game.minutes.map { "\($0) " + L.s("د") },game.rating.map { L.s("التقييم")+" "+$0 },game.goals.map { L.s("الأهداف")+" "+String($0) },game.assists.map { L.s("صناعة")+" "+String($0) }].compactMap { $0 }.joined(separator:"  ·  ")
                     if !foot.isEmpty { Text(verbatim:foot).font(.caption).foregroundStyle(.secondary) }
                 }
             }
@@ -215,7 +215,7 @@ struct PlayerPositionPitch: View {
                         }
                     }
                 }.frame(height:146)
-                Text(verbatim: ([primary].compactMap { $0 } + secondary).map(PlayerStyle.role).joined(separator:" · ")).font(.caption)
+                Text(verbatim: ([primary].compactMap { $0 } + secondary).map { L.s(PlayerStyle.role($0)) }.joined(separator:" · ")).font(.caption)
             }
         }
     }

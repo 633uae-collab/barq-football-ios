@@ -13,7 +13,7 @@ struct FavoriteClubStrip: View {
                             NavigationLink(value: Route.team(club.id)) {
                                 VStack(spacing: 4) {
                                     RemoteImage(url: club.logo, size: 36)
-                                    Text(verbatim: club.name).font(.caption).lineLimit(2)
+                                    Text(verbatim: club.label).font(.caption).lineLimit(2)
                                 }.frame(width: 78)
                             }.buttonStyle(.plain).accessibilityIdentifier("live-favorite-\(club.id)")
                         }

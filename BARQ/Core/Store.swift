@@ -116,14 +116,14 @@ final class AppStore {
         d.set(alertDensity, forKey: "alertDensity")
         d.set(lang, forKey: "lang")
         d.set(tz, forKey: "tz")
-        let snapshot = PrefsPayload(favTeams: favTeams.map(\.id), favLeagues: favLeagues, saved: savedMatches, muted: mutedTeams, level: alertDensity, followedPlayers: followedPlayers)
+        let snapshot = PrefsPayload(favTeams: favTeams.map(\.id), favLeagues: favLeagues, saved: savedMatches, muted: mutedTeams, level: alertDensity, followedPlayers: followedPlayers, language: lang)
         outbox.enqueue(device: deviceId, payload: snapshot)
         if syncEnabled { Task { await PreferencesSync.shared.flush() } }
     }
 }
 
 /// Matches backend catalog.js prefs (favTeams/saved/muted/level) used by the server push system (notify.js).
-struct PrefsPayload: Codable { var favTeams: [Int]; var favLeagues: [Int]; var saved: [Int]; var muted: [Int] = []; var level: Int = 1; var followedPlayers: [PlayerFollow]? = nil }
+struct PrefsPayload: Codable { var favTeams: [Int]; var favLeagues: [Int]; var saved: [Int]; var muted: [Int] = []; var level: Int = 1; var followedPlayers: [PlayerFollow]? = nil; var language: String? = nil }
 
 /// Shared favorite haptic: light impact only when a favorite is ADDED (removing is silent). Needs a real iPhone to feel.
 enum Haptics {

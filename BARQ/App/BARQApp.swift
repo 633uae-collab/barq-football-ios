@@ -14,7 +14,7 @@ struct BARQApp: App {
 
     var body: some Scene {
         WindowGroup {
-            LaunchFlow { ScreenRouter().id(store.lang) }
+            LaunchFlow { ScreenRouter() }
                 .environment(store)
                 .environment(\.layoutDirection, store.lang == "en" ? .leftToRight : .rightToLeft)
                 .environment(\.locale, Locale(identifier: store.lang == "en" ? "en" : "ar"))
@@ -161,7 +161,7 @@ struct ScreenRouter: View {
             ScrollView {
                 if let m = timelineMatch {
                     VStack(spacing: 8) {
-                        HStack { Text(m.match.home.name); FixtureScore(f: m.match); Text(m.match.away.name) }.font(.headline)
+                        HStack { Text(m.match.home.label); FixtureScore(f: m.match); Text(m.match.away.label) }.font(.headline)
                         TimelineSection(d: m)
                     }.padding(.horizontal)
                 } else { ProgressView() }

@@ -5,7 +5,7 @@ options:
     iOS: "26.0"
   developmentLanguage: ar
   createIntermediateGroups: true
-  preGenCommand: xcrun swift ci/prepare-brand-mark.swift
+  preGenCommand: python3 ci/prepare-football-names.py && xcrun swift ci/prepare-brand-mark.swift
 settings:
   base:
     FOTIQ_API_BASE: "https://barq-football-ios.onrender.com"
@@ -20,7 +20,9 @@ targets:
     platform: iOS
     sources:
       - path: BARQ
-        excludes: [Resources/PreparedBrandMark.rgba, Resources/PickerCrests.sqlite]
+        excludes: [Resources/PreparedBrandMark.rgba, Resources/PickerCrests.sqlite, Resources/FootballNames.sqlite]
+      - path: BARQ/Resources/FootballNames.sqlite
+        buildPhase: resources
       - path: BARQ/Resources/PickerCrests.sqlite
         buildPhase: resources
       - path: BARQ/Resources/PreparedBrandMark.rgba

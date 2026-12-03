@@ -25,7 +25,7 @@ struct PlayerView: View {
     @State private var followLimit = false
     @State private var clubColor = Color.accentColor
     private var p: PlayerInfo? { profile?.player }
-    private var name: String { p?.name ?? origin?.name ?? "" }
+    private var name: String { FootballNames.label(.player,p?.id ?? playerId,p?.name ?? origin?.name ?? "") }
     private var primary: PlayerSeasonStat? {
         let values = profile?.stats ?? []
         if let club = profile?.player?.team?.id ?? origin?.team?.id {
@@ -123,7 +123,7 @@ struct PlayerView: View {
         .sheet(isPresented: $comparing) { PlayerComparison(id: playerId, name: name, stat: stat, season: season) }
     }
     private func notice(_ text: String) -> some View {
-        HStack { Text(verbatim: text).font(.footnote); Spacer(); Button("إعادة المحاولة") { retry += 1 } }
+        HStack { Text(verbatim: L.s(text)).font(.footnote); Spacer(); Button("إعادة المحاولة") { retry += 1 } }
     }
     private var hero: some View {
         VStack(spacing: 10) {
@@ -131,11 +131,11 @@ struct PlayerView: View {
             Text(verbatim: name).font(.title.bold()).accessibilityIdentifier("player-profile-name")
             if let team {
                 NavigationLink(value: Route.team(team.id)) {
-                    HStack(spacing: 6) { RemoteImage(url: team.logo, size: 22); Text(verbatim: team.name); Image(systemName: "chevron.forward").font(.caption2) }
+                    HStack(spacing: 6) { RemoteImage(url: team.logo, size: 22); Text(verbatim: team.label); Image(systemName: "chevron.forward").font(.caption2) }
                 }.buttonStyle(.plain)
             }
             HStack {
-                if let role { Text(verbatim: PlayerStyle.role(role)) }
+                if let role { Text(verbatim: L.s(PlayerStyle.role(role))) }
                 if let n = p?.number ?? origin?.number { Text(verbatim: "#\(n)").monospacedDigit() }
                 if let country = p?.nationality { Text(verbatim: PlayerStyle.country(country)) }
             }.font(.caption.weight(.medium))
@@ -164,7 +164,7 @@ struct PlayerView: View {
                 SectionHeader(title: "المعلومات الشخصية", symbol: "person.text.rectangle")
                 let birth = player.birth?.date ?? player.birthDate
                 let price = sections["updates"]?.valuations?.max(by: { $0.year < $1.year })
-                let fields: [(String,String?)] = [("العمر",player.age.map { "\($0) سنة" }), ("الطول",PlayerStyle.measure(player.height,height:true)),("الوزن",PlayerStyle.measure(player.weight,height:false)),("تاريخ الميلاد",birth.map { String($0.prefix(10)) }),("القدم المفضلة",player.foot),("القيمة السوقية",price.map { $0.value.formatted(.currency(code:$0.currency)) })]
+                let fields: [(String,String?)] = [("العمر",player.age.map { "\($0) " + L.s("سنة") }), ("الطول",PlayerStyle.measure(player.height,height:true)),("الوزن",PlayerStyle.measure(player.weight,height:false)),("تاريخ الميلاد",birth.map { String($0.prefix(10)) }),("القدم المفضلة",player.foot.map(FootballTerm.value)),("القيمة السوقية",price.map { $0.value.formatted(.currency(code:$0.currency)) })]
                 LazyVGrid(columns: [GridItem(.flexible()),GridItem(.flexible())], alignment: .leading, spacing: 10) {
                     ForEach(fields.indices, id: \.self) { i in
                         if let v = fields[i].1 { VStack(alignment: .leading) { Text(LocalizedStringKey(fields[i].0)).foregroundStyle(.secondary).font(.caption); Text(verbatim: v).font(.subheadline.bold()) } }
@@ -179,12 +179,12 @@ struct PlayerView: View {
                 ForEach(Array(Set((sections["seasons"]?.seasons ?? []) + [baseSeason].compactMap { $0 })).sorted(by: >), id: \.self) { n in
                     Button(String(n)) { if season != n { historyStats = []; league = nil; season = n } }
                 }
-            } label: { Label(season.map(String.init) ?? "الموسم", systemImage: "calendar") }.buttonStyle(.glass)
+            } label: { Label(season.map(String.init) ?? L.s("الموسم"), systemImage: "calendar") }.buttonStyle(.glass)
             Menu {
                 ForEach(Array(values.enumerated()), id: \.offset) { _, value in
-                    Button(value.league?.name ?? "—") { league = value.league?.id }
+                    Button(value.league?.label(.league) ?? "—") { league = value.league?.id }
                 }
-            } label: { Label(stat?.league?.name ?? "البطولة", systemImage: "trophy").lineLimit(1) }.buttonStyle(.glass)
+            } label: { Label(stat?.league?.label(.league) ?? L.s("البطولة"), systemImage: "trophy").lineLimit(1) }.buttonStyle(.glass)
         }.font(.footnote)
     }
     private func loadProfile() async {

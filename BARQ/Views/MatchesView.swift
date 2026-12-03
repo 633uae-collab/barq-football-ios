@@ -34,7 +34,7 @@ struct MatchesView: View {
                         ForEach(groups.indices, id: \.self) { gi in
                             let lg = groups[gi].0, list = groups[gi].1
                             NavigationLink(value: Route.league(lg.id)) {
-                                HStack { RemoteImage(url: lg.logo, fallback: "trophy", size: 22); Text(lg.name).font(.subheadline.bold()); Spacer(); Image(systemName: "chevron.left").font(.caption) }
+                                HStack { RemoteImage(url: lg.logo, fallback: "trophy", size: 22); Text(lg.label).font(.subheadline.bold()); Spacer(); Image(systemName: "chevron.left").font(.caption) }
                             }.buttonStyle(.plain).padding(.top, 6)
                             ForEach(list) { MatchRow(f: $0, showKickoff: filter == .live) }
                         }

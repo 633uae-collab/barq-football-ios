@@ -66,7 +66,7 @@ struct LeaguesView: View {
                 RemoteImage(url: l.logo, fallback: "trophy", size: featured ? 40 : 30)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(l.displayName).font(featured ? .headline : .subheadline)
-                    Text(l.countryAr ?? l.country ?? "").font(.caption).foregroundStyle(.secondary)
+                    Text(FootballNames.country(l.country ?? l.countryAr ?? "")).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Button { store.toggleLeague(l.id) } label: { Image(systemName: store.favLeagues.contains(l.id) ? "star.fill" : "star").foregroundStyle(.yellow) }.buttonStyle(.borderless)
@@ -112,7 +112,7 @@ struct LeagueCenterView: View {
                     RemoteImage(url: meta?.logo, fallback: "trophy", size: 64)
                     VStack(alignment: .leading) {
                         Text(meta?.displayName ?? "").font(.title2.bold())
-                        Text(meta?.countryAr ?? meta?.country ?? "").foregroundStyle(.secondary)
+                        Text(FootballNames.country(meta?.country ?? meta?.countryAr ?? "")).foregroundStyle(.secondary)
                     }
                     Spacer()
                     Button { store.toggleLeague(leagueId) } label: { Image(systemName: store.favLeagues.contains(leagueId) ? "star.fill" : "star") }.buttonStyle(.glass)
@@ -166,7 +166,7 @@ struct LeagueCenterView: View {
                                 HStack {
                                     Text("\(r.rank)").frame(width: 24).monospacedDigit()
                                     RemoteImage(url: r.team.logo, size: 22)
-                                    Text(r.team.name).lineLimit(1)
+                                    Text(r.team.label).lineLimit(1)
                                     Spacer()
                                     Text(verbatim: r.all?.played.map(String.init) ?? "—").frame(width: 32)
                                     Text(verbatim: r.goalsDiff.map(String.init) ?? "—").frame(width: 36)
@@ -190,7 +190,7 @@ struct LeagueCenterView: View {
                         HStack(spacing: 10) {
                             Text("\(i + 1)").monospacedDigit().frame(width: 22)
                             RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 40, circle: true)
-                            VStack(alignment: .leading) { Text(p.name).font(.subheadline.bold()); Text(p.team?.name ?? "").font(.caption).foregroundStyle(.secondary) }
+                            VStack(alignment: .leading) { Text(p.label).font(.subheadline.bold()); Text(p.team?.label ?? "").font(.caption).foregroundStyle(.secondary) }
                             Spacer()
                             Text(verbatim: (goals ? p.goals : p.assists).map(String.init) ?? "—").font(.title3.bold()).monospacedDigit()
                         }.padding(10).glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))

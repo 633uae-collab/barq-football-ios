@@ -40,7 +40,7 @@ struct FavoritesHero: View {
                                 .frame(minHeight: 44).contentShape(.rect)
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(Text(verbatim: club.name))
+                        .accessibilityLabel(Text(verbatim: club.label))
                         .accessibilityIdentifier("hero-club-\(club.id)")
                     }
                     Spacer()
@@ -55,7 +55,7 @@ struct FavoritesHero: View {
                                     FavoriteHeroCard(f: fixture, lineupsReady: lineupsReady.contains(fixture.id))
                                 } else {
                                     VStack(spacing: 8) {
-                                        Text(verbatim: club.name).font(HomeMatchFont.team)
+                                        Text(verbatim: club.label).font(HomeMatchFont.team)
                                         if failedClub == club.id {
                                             Text("تعذر تحديث جدول النادي").font(.subheadline)
                                             Button("إعادة المحاولة") { retry += 1 }.buttonStyle(.glass)
@@ -220,7 +220,7 @@ struct FavoriteHeroCard: View {
                 VStack(spacing: 4) {
                     HStack {
                         RemoteImage(url: f.league.logo, fallback: "trophy", size: 16)
-                        Text(f.league.name).font(HomeMatchFont.league).lineLimit(1)
+                        Text(f.league.label).font(HomeMatchFont.league).lineLimit(1)
                         Spacer()
                         if f.isLive {
                             Label("مباشر", systemImage: "dot.radiowaves.left.and.right").font(.caption.bold()).foregroundStyle(.red)
@@ -258,7 +258,7 @@ struct FavoriteHeroCard: View {
     func team(_ t: TeamRef) -> some View {
         VStack(spacing: 3) {
             RemoteImage(url: t.logo, size: 38)
-            Text(verbatim: t.name).font(HomeMatchFont.team).lineLimit(2).multilineTextAlignment(.center)
+            Text(verbatim: t.label).font(HomeMatchFont.team).lineLimit(2).multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
         }.frame(maxWidth: .infinity)
     }
@@ -345,7 +345,7 @@ struct UpcomingRow: View {
             .frame(minHeight: 44).contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(Text(verbatim: "\(f.home.name) × \(f.away.name) · \(statusLabel) · \(resultLabel)"))
+        .accessibilityLabel(Text(verbatim: "\(f.home.label) × \(f.away.label) · \(statusLabel) · \(resultLabel)"))
         .accessibilityIdentifier("upcoming-row-\(f.id)")
         .accessibilityValue(Text(verbatim: "\(f.ts)"))
         .contextMenu {
@@ -367,12 +367,12 @@ struct UpcomingRow: View {
         if f.isLive { return L.s("مباشر") }
         if HomeFeed.notStarted.contains(f.status.short) { return L.s("القادمة") }
         if f.isDone { return L.s("انتهت") }
-        return f.status.long ?? L.s("حالة المباراة")
+        return f.status.label
     }
     private func team(_ team: TeamRef, isHome: Bool) -> some View {
         HStack(spacing: 4) {
             if !isHome { RemoteImage(url: team.logo, size: 23) }
-            Text(verbatim: team.name)
+            Text(verbatim: team.label)
                 .font(HomeMatchFont.team)
                 .multilineTextAlignment(isHome ? .trailing : .leading)
                 .lineLimit(2)
@@ -403,8 +403,8 @@ struct AddFavoritesSheet: View {
                             HStack(spacing: 8) {
                                 RemoteImage(url: f.home.logo, size: 24)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Text(verbatim: "\(f.home.name) - \(f.away.name)").font(.subheadline).lineLimit(1)
-                                    Text(verbatim: "\(f.league.name) · \(HomeFeed.uaeDate(f.kickoff)) \(HomeFeed.uaeTime(f.kickoff))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
+                                    Text(verbatim: "\(f.home.label) - \(f.away.label)").font(.subheadline).lineLimit(1)
+                                    Text(verbatim: "\(f.league.label) · \(HomeFeed.uaeDate(f.kickoff)) \(HomeFeed.uaeTime(f.kickoff))").font(.caption2).foregroundStyle(.secondary).lineLimit(1)
                                 }
                                 Spacer()
                                 RemoteImage(url: f.away.logo, size: 24)
@@ -414,13 +414,13 @@ struct AddFavoritesSheet: View {
                 case 1:
                     ForEach(teams) { t in
                         toggleRow(on: store.isFav(team: t.id), id: "pick-team-\(t.id)") { store.toggleFav(t) } label: {
-                            HStack { RemoteImage(url: t.logo, size: 26); Text(verbatim: t.name) }
+                            HStack { RemoteImage(url: t.logo, size: 26); Text(verbatim: t.label) }
                         }
                     }
                 default:
                     ForEach(leagues, id: \.id) { l in
                         toggleRow(on: store.favLeagues.contains(l.id), id: "pick-league-\(l.id)") { store.toggleLeague(l.id) } label: {
-                            HStack { RemoteImage(url: l.logo, fallback: "trophy", size: 26); Text(verbatim: l.name) }
+                            HStack { RemoteImage(url: l.logo, fallback: "trophy", size: 26); Text(verbatim: l.label) }
                         }
                     }
                 }
@@ -432,12 +432,12 @@ struct AddFavoritesSheet: View {
     }
     func match(_ s: String) -> Bool { q.isEmpty || s.localizedCaseInsensitiveContains(q) }
     var matches: [Fixture] {
-        HomeFeed.dedupe(fixtures).filter { !$0.isDone && match("\($0.home.name) \($0.away.name) \($0.league.name)") }.sorted { $0.ts != $1.ts ? $0.ts < $1.ts : $0.id < $1.id }
+        HomeFeed.dedupe(fixtures).filter { !$0.isDone && match("\($0.home.label) \($0.away.label) \($0.league.label)") }.sorted { $0.ts != $1.ts ? $0.ts < $1.ts : $0.id < $1.id }
     }
     var teams: [TeamRef] {
         let directory = ClubDirectory.snapshot.clubs.values.flatMap { $0 }
         let playing = fixtures.flatMap { [$0.home, $0.away] }
-        return ClubDirectory.unique(store.favTeams + playing + directory).filter { match($0.name) }.sorted { $0.name < $1.name }
+        return ClubDirectory.unique(store.favTeams + playing + directory).filter { match($0.name) || match($0.label) }.sorted { $0.label < $1.label }
     }
     var leagues: [LeagueRef] {
         var seen = Set<Int>()

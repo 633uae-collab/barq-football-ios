@@ -315,7 +315,7 @@ struct OnboardingView: View {
                         .buttonStyle(.glass).accessibilityIdentifier("ob-back")
                 }
                 Spacer()
-                Text(verbatim: (UserDefaults.standard.string(forKey: "lang") ?? "ar") == "en" ? "\(step + 1) of 3" : "\(step + 1) من 3").font(.footnote.weight(.semibold).monospacedDigit())
+                Text(verbatim: DisplayLanguage.shared.code == "en" ? "\(step + 1) of 3" : "\(step + 1) من 3").font(.footnote.weight(.semibold).monospacedDigit())
                     .padding(.horizontal, 12).padding(.vertical, 6).diagGlass(.regular, in: .capsule)
                     .accessibilityIdentifier("ob-progress")
             }
@@ -411,7 +411,7 @@ struct ClubPickStep: View {
                 GlassEffectContainer(spacing: 12) {
                     LazyVGrid(columns: cols, spacing: 12) {
                         ForEach(shown) { t in
-                            PickTile(id: "ob-club-\(t.id)", name: t.name, logo: t.logo, on: selected.contains { $0.id == t.id }) {
+                            PickTile(id: "ob-club-\(t.id)", name: t.label, logo: t.logo, on: selected.contains { $0.id == t.id }) {
                                 searchFocused = false
                                 if selected.contains(where: { $0.id == t.id }) { selected.removeAll { $0.id == t.id } } else { selected.append(t) }
                             }
@@ -469,7 +469,7 @@ struct CompetitionPickStep: View {
     var shown: [LeagueMeta] {
         let s = q.trimmingCharacters(in: .whitespaces)
         guard !s.isEmpty else { return items }
-        return items.filter { $0.name.localizedCaseInsensitiveContains(s) || ($0.ar ?? "").contains(s) || ($0.country ?? "").localizedCaseInsensitiveContains(s) || ($0.countryAr ?? "").contains(s) }
+        return items.filter { $0.displayName.localizedCaseInsensitiveContains(s) || $0.name.localizedCaseInsensitiveContains(s) || ($0.ar ?? "").contains(s) || ($0.country ?? "").localizedCaseInsensitiveContains(s) || ($0.countryAr ?? "").contains(s) }
     }
 
     var body: some View {
@@ -487,8 +487,7 @@ struct CompetitionPickStep: View {
                 }
                 LazyVGrid(columns: cols, spacing: 12) {
                     ForEach(shown) { l in
-                        let ar = (UserDefaults.standard.string(forKey: "lang") ?? "ar") != "en"
-                        PickTile(id: "ob-comp-\(l.id)", name: ar ? l.displayName : l.name, logo: l.logo, on: selected.contains(l.id)) {
+                        PickTile(id: "ob-comp-\(l.id)", name: l.displayName, logo: l.logo, on: selected.contains(l.id)) {
                             if selected.contains(l.id) { selected.remove(l.id) } else { selected.insert(l.id) }
                         }
                     }

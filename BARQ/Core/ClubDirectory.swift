@@ -49,7 +49,7 @@ enum ClubDirectory {
         10155: "النصر دبي", 2879: "عجمان", 4912: "خورفكان", 22321: "يونايتد دبي", 2876: "كلباء",
         2873: "الظفرة", 2877: "بني ياس", 2869: "حتا"]
     static func matching(_ teams: [TeamRef], query: String) -> [TeamRef] {
-        teams.filter { $0.name.localizedCaseInsensitiveContains(query) || (aliases[$0.id] ?? "").contains(query) }
+        teams.filter { $0.name.localizedCaseInsensitiveContains(query) || $0.label.localizedCaseInsensitiveContains(query) || (aliases[$0.id] ?? "").contains(query) }
     }
 
     /// Keep provider and bundled search results in their original positions
@@ -127,7 +127,7 @@ final class ClubPickerModel {
         searching = true
         defer { if revision == searchRevision { searching = false } }
         let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?#"))
-        guard let encoded = term.addingPercentEncoding(withAllowedCharacters: allowed) else { return }
+        guard let encoded = FootballNames.query(term).addingPercentEncoding(withAllowedCharacters: allowed) else { return }
         do {
             let response = try await fetch(encoded)
             guard !Task.isCancelled, revision == searchRevision else { return }

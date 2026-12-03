@@ -45,6 +45,10 @@ jobs:
           TEST_RUNNER_FOTIQ_VERIFY_SERVICE=1 xcodebuild -project BARQFootball.xcodeproj -scheme FOTIQUITests \
             -destination "platform=iOS Simulator,id=$UDID" -destination-timeout 180 \
             -showBuildSettings > qa/destinations.log 2>&1 || { tail -40 qa/destinations.log; exit 1; }
+      - name: Verify the bilingual names and referee decisions
+        run: |
+          set -euo pipefail
+          xcodebuild -project BARQFootball.xcodeproj -scheme BARQ -destination "platform=iOS Simulator,id=$UDID" -derivedDataPath dd -parallel-testing-enabled NO test -only-testing:BARQTests/FootballLocalizationTests > qa/language-tests.log 2>&1 || { grep -E 'error:| : XCTAssert' qa/language-tests.log || true; tail -35 qa/language-tests.log; exit 1; }
       - name: Capture the live match, lineups and player navigation
         run: |
           set -euo pipefail
@@ -79,5 +83,6 @@ jobs:
           retention-days: 5
           path: |
             qa/screens
+            qa/language-tests.log
             qa/ui.log
             qa/head.txt

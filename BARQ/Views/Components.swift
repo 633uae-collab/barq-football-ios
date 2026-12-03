@@ -284,8 +284,8 @@ struct MatchRow: View {
         .buttonStyle(.plain)
         .contextMenu {
             Button { store.toggleSaved(f.id) } label: { Label(store.savedMatches.contains(f.id) ? "إزالة من المحفوظة" : "حفظ المباراة", systemImage: "bookmark") }
-            Button { store.toggleFav(f.home) } label: { Label("مفضلة: \(f.home.name)", systemImage: store.isFav(team: f.home.id) ? "star.fill" : "star") }
-            Button { store.toggleFav(f.away) } label: { Label("مفضلة: \(f.away.name)", systemImage: store.isFav(team: f.away.id) ? "star.fill" : "star") }
+            Button { store.toggleFav(f.home) } label: { Label("مفضلة: \(f.home.label)", systemImage: store.isFav(team: f.home.id) ? "star.fill" : "star") }
+            Button { store.toggleFav(f.away) } label: { Label("مفضلة: \(f.away.label)", systemImage: store.isFav(team: f.away.id) ? "star.fill" : "star") }
             if f.isUpcoming { Button { Task { do { try await CalendarService.add(f); toast = "تمت الإضافة للتقويم" } catch { toast = error.localizedDescription } } } label: { Label("أضف لتقويم الآيفون", systemImage: "calendar.badge.plus") } }
             if f.isLive || f.isUpcoming { Button { Task { do { _ = try await LiveActivities.startReal(fixtureId: f.id); toast = "بدأت المتابعة المباشرة" } catch { toast = error.localizedDescription } } } label: { Label("تابع على شاشة القفل", systemImage: "platter.filled.bottom.iphone") } }
         } preview: {
@@ -296,7 +296,7 @@ struct MatchRow: View {
     func teamCol(_ t: TeamRef) -> some View {
         VStack(spacing: 6) {
             RemoteImage(url: t.logo, size: 38)
-            Text(t.name).accessibilityIdentifier("score-team-\(f.id)-\(t.id)").font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
+            Text(t.label).accessibilityIdentifier("score-team-\(f.id)-\(t.id)").font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.8)
         }.frame(maxWidth: .infinity)
     }
 }
@@ -305,11 +305,11 @@ struct MatchPreview: View {
     let f: Fixture
     var body: some View {
         VStack(spacing: 12) {
-            HStack { RemoteImage(url: f.league.logo, fallback: "trophy", size: 20); Text(f.league.name).font(.caption); Spacer(); StatusBadge(f: f) }
+            HStack { RemoteImage(url: f.league.logo, fallback: "trophy", size: 20); Text(f.league.label).font(.caption); Spacer(); StatusBadge(f: f) }
             HStack {
-                VStack { RemoteImage(url: f.home.logo, size: 56); Text(f.home.name).font(.subheadline.bold()) }.frame(maxWidth: .infinity)
+                VStack { RemoteImage(url: f.home.logo, size: 56); Text(f.home.label).font(.subheadline.bold()) }.frame(maxWidth: .infinity)
                 FixtureScore(f: f).font(.largeTitle.bold()).monospacedDigit()
-                VStack { RemoteImage(url: f.away.logo, size: 56); Text(f.away.name).font(.subheadline.bold()) }.frame(maxWidth: .infinity)
+                VStack { RemoteImage(url: f.away.logo, size: 56); Text(f.away.label).font(.subheadline.bold()) }.frame(maxWidth: .infinity)
             }
             if let v = f.venue { Label(v, systemImage: "sportscourt").font(.caption).foregroundStyle(.secondary) }
         }

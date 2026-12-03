@@ -14,11 +14,11 @@ struct ClubView: View {
                 LazyVStack(spacing: 16) {
                     VStack(spacing: 10) {
                         RemoteImage(url: t.team?.logo, size: 96)
-                        Text(t.team?.name ?? "").font(.title.bold())
+                        Text(t.team?.label ?? "").font(.title.bold())
                         HStack(spacing: 14) {
-                            if let c = t.team?.country { Label(c, systemImage: "flag") }
+                            if let c = t.team?.country { Label(FootballNames.country(c), systemImage: "flag") }
                             if let y = t.team?.founded { Label(String(y), systemImage: "calendar") }
-                            if let v = t.venue?.name { Label(v, systemImage: "sportscourt") }
+                            if let v = t.venue?.name { Label(FootballNames.label(.venue,nil,v), systemImage: "sportscourt") }
                         }.font(.caption).foregroundStyle(.secondary).lineLimit(1)
                         GlassEffectContainer(spacing: 10) {
                             HStack {
@@ -45,7 +45,7 @@ struct ClubView: View {
                                 NavigationLink(value: Route.matchPlayer(p.id, PlayerOrigin(team: t.team.map { TeamRef(id: $0.id, name: $0.name, logo: $0.logo) }, league: t.squadLeague ?? (t.next?.first ?? t.last?.first)?.league, name: p.name, number: p.number, position: p.pos, photo: p.photo))) {
                                     VStack(spacing: 4) {
                                         RemoteImage(url: p.photo, fallback: "person.crop.circle", size: 56, circle: true)
-                                        Text(p.name).font(.caption2.bold()).lineLimit(1)
+                                        Text(p.label).font(.caption2.bold()).lineLimit(1)
                                         Text("\(p.number.map(String.init) ?? "-") · \(p.pos ?? "")").font(.caption2).foregroundStyle(.secondary)
                                     }.padding(8).frame(maxWidth: .infinity).glassEffect(.regular.interactive(), in: .rect(cornerRadius: 16))
                                 }.buttonStyle(.plain)
@@ -60,9 +60,9 @@ struct ClubView: View {
                                 RemoteImage(url: x.out.logo, size: 24)
                                 Image(systemName: "arrow.forward")
                                 RemoteImage(url: x.in.logo, size: 24)
-                                Text(x.player.name ?? "").font(.subheadline.bold()).lineLimit(1)
+                                Text(x.player.label() ?? "").font(.subheadline.bold()).lineLimit(1)
                                 Spacer()
-                                VStack(alignment: .trailing) { Text(x.date ?? "").font(.caption2.monospacedDigit()); Text(x.type ?? "").font(.caption2).foregroundStyle(.secondary) }
+                                VStack(alignment: .trailing) { Text(x.date ?? "").font(.caption2.monospacedDigit()); Text(FootballTerm.value(x.type ?? "")).font(.caption2).foregroundStyle(.secondary) }
                             }.padding(10).glassEffect(.regular, in: .rect(cornerRadius: 14))
                         }
                     }
@@ -83,7 +83,7 @@ struct ClubView: View {
             }
         }
         .screenBackground()
-        .navigationTitle(t?.team?.name ?? "")
+        .navigationTitle(t?.team?.label ?? "")
         .navigationBarTitleDisplayMode(.inline)
         .onFootballReconnect { if error != nil || t?.missing?.isEmpty == false { Task { await load(force: true) } } }
         .task(id: teamId) { await load() }

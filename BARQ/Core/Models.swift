@@ -132,7 +132,7 @@ struct LeagueMeta: Codable, Hashable, Identifiable {
     var season: Int?
     var type: String?
     var active: Bool?
-    var displayName: String { (ar?.isEmpty == false ? ar : nil) ?? name }
+    var displayName: String { L.lang == "en" ? FootballNames.label(.league,id,name) : ((ar?.isEmpty == false ? ar : nil) ?? FootballNames.label(.league,id,name)) }
 }
 
 struct FixturesResponse: Codable {
@@ -319,7 +319,7 @@ struct PlayerDossier: Decodable {
     struct Stint: Decodable { var scope: String?; var asOf: String?; var team: LooseRef; var seasons: [Int]; var national: Bool?; var arrivals: [Arrival]?; var apps: Int?; var goals: Int?; var assists: Int? }
     struct Arrival: Decodable { var date: String?; var type: String? }
     struct Honour: Decodable { var name: String; var country: String?; var seasons: [String]; var individual: Bool? }
-    struct Update: Decodable { var title: String; var date: String; var category: String; var detail: String?; var source: String; var url: String?; var fixtureId: Int? }
+    struct Update: Decodable { var titleEn: String? = nil; var titleAr: String? = nil; var title: String; var date: String; var category: String; var detail: String?; var source: String; var url: String?; var fixtureId: Int? }
     struct Injury: Decodable { var type: String; var start: String; var end: String?; var confirmedReturn: String? }
     struct Valuation: Decodable { var year: Int; var value: Double; var currency: String }
     struct HeatPoint: Decodable { var x: Double; var y: Double; var weight: Double }
@@ -357,6 +357,15 @@ struct Insight: Codable, Hashable, Identifiable {
     var nums: [String: JSONValue]?
     var at: Double
     var match: InsightMatch?
+    private var pressure: (String,String)? {
+        guard type == "pressure", let team, let n=nums, let shots=n["shotsOnGoal"], let against=n["opponentShotsOnGoal"], let minutes=n["observedMinutes"] else { return nil }
+        let club=FootballNames.label(.club,nil,team)
+        return L.lang == "en"
+            ? ("Shots on target · "+club, "\(club) had \(shots.text) shots on target against \(against.text) in the last \(minutes.text) observed minutes.")
+            : ("تفوق في التسديد على المرمى · "+club, "سجّل \(club) \(shots.text) تسديدات على المرمى مقابل \(against.text) خلال آخر \(minutes.text) دقائق مرصودة.")
+    }
+    var displayTitle: String { pressure?.0 ?? L.s(title) }
+    var displayBody: String { pressure?.1 ?? L.s(body) }
     var date: Date { Date(timeIntervalSince1970: at / 1000) }
     /// SF Symbol per insight type (no emoji anywhere).
     var symbol: String {

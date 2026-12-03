@@ -44,8 +44,8 @@ enum Notifier {
     /// Maps an AI analyst insight to a local notification (same fields the backend puts in the APNs payload).
     static func content(for i: Insight) -> UNMutableNotificationContent {
         let c = UNMutableNotificationContent()
-        c.title = i.title
-        c.body = i.body
+        c.title = i.displayTitle
+        c.body = i.displayBody
         c.threadIdentifier = "fixture-\(i.fixture)"
         c.userInfo = ["fixture": i.fixture, "insight": i.id, "type": i.type]
         c.interruptionLevel = i.level == "high" ? .timeSensitive : .active
@@ -83,11 +83,21 @@ enum LiveActivities {
 
     static func short(_ name: String) -> String { String(name.replacingOccurrences(of: " ", with: "").prefix(3)).uppercased() }
 
+    private static func attributes(_ f: Fixture) -> MatchActivityAttributes {
+        var attrs = MatchActivityAttributes(fixtureId:f.id,league:f.league.label,homeName:f.home.label,awayName:f.away.label,
+                                            homeShort:short(f.home.label),awayShort:short(f.away.label))
+        attrs.names = Dictionary(uniqueKeysWithValues:["ar","en"].map { language in
+            (language, MatchActivityAttributes.Labels(home:FootballNames.label(.club,f.home.id,f.home.name,language:language),
+                away:FootballNames.label(.club,f.away.id,f.away.name,language:language),
+                league:FootballNames.label(.league,f.league.id,f.league.name,language:language)))
+        })
+        return attrs
+    }
+
     @discardableResult
     static func start(for f: Fixture) throws -> String {
         if let existing = Activity<MatchActivityAttributes>.activities.first(where: { $0.attributes.fixtureId == f.id }) { return existing.id }
-        let attrs = MatchActivityAttributes(fixtureId: f.id, league: f.league.name, homeName: f.home.name, awayName: f.away.name,
-                                            homeShort: short(f.home.name), awayShort: short(f.away.name))
+        let attrs = attributes(f)
         let state = MatchActivityAttributes.ContentState(homeGoals: f.goals.home ?? 0, awayGoals: f.goals.away ?? 0,
                                                          minute: f.status.elapsed ?? 0, status: f.status.short, lastEvent: nil, insight: nil)
         return try start(attrs: attrs, state: state)
@@ -148,8 +158,7 @@ enum LiveActivities {
     static func start(_ d: MatchDetail) throws -> String {
         let f = d.match
         if let existing = Activity<MatchActivityAttributes>.activities.first(where: { $0.attributes.fixtureId == f.id }) { return existing.id }
-        let attrs = MatchActivityAttributes(fixtureId: f.id, league: f.league.name, homeName: f.home.name, awayName: f.away.name,
-                                            homeShort: short(f.home.name), awayShort: short(f.away.name))
+        let attrs = attributes(f)
         return try start(attrs: attrs, state: .from(d))
     }
 
@@ -170,11 +179,11 @@ enum CalendarService {
         let store = EKEventStore()
         guard try await store.requestWriteOnlyAccessToEvents() else { throw APIError.server(L.s("لم يتم السماح بالوصول للتقويم")) }
         let e = EKEvent(eventStore: store)
-        e.title = "\(f.home.name) × \(f.away.name)"
+        e.title = "\(f.home.label) × \(f.away.label)"
         e.startDate = f.kickoff
         e.endDate = f.kickoff.addingTimeInterval(115 * 60)
-        e.location = f.venue
-        e.notes = f.league.name
+        e.location = f.venue.map { FootballNames.label(.venue,nil,$0) }
+        e.notes = f.league.label
         e.addAlarm(EKAlarm(relativeOffset: -30 * 60))
         e.calendar = store.defaultCalendarForNewEvents
         try store.save(e, span: .thisEvent)
@@ -192,8 +201,8 @@ extension MatchActivityAttributes.ContentState {
             return (a.time.extra ?? 0) < (b.time.extra ?? 0)
         }
         let last = ev.map { e -> String in
-            let kind = e.type == "Goal" ? "هدف" : (e.detail ?? "بطاقة")
-            return "\(kind) - \(e.player?.name ?? e.team.name) \(e.time.elapsed ?? 0)'"
+            let kind = FootballTerm.value(e.detail ?? (e.type == "Goal" ? "هدف" : "بطاقة"))
+            return "\(kind) - \(e.player?.label() ?? e.team.label) \(e.time.elapsed ?? 0)'"
         }
         return .init(homeGoals: f.goals.home ?? 0, awayGoals: f.goals.away ?? 0, minute: f.status.elapsed ?? 0,
                      status: f.status.short, lastEvent: last, insight: insight)
@@ -205,8 +214,7 @@ extension LiveActivities {
     static func startReal(fixtureId: Int) async throws -> String {
         let d: MatchDetail = try await API.shared.get("/api/match/\(fixtureId)")
         let f = d.match
-        let attrs = MatchActivityAttributes(fixtureId: f.id, league: f.league.name, homeName: f.home.name, awayName: f.away.name,
-                                            homeShort: short(f.home.name), awayShort: short(f.away.name))
+        let attrs = attributes(f)
         return try start(attrs: attrs, state: .from(d))
     }
 }

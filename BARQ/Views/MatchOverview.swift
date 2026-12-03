@@ -20,7 +20,7 @@ struct MatchKickoff: View {
                         }
                     }
                 } else if now >= f.kickoff {
-                    Text(verbatim: f.status.long ?? f.status.short).font(.caption)
+                    Text(verbatim: f.status.label).font(.caption)
                 } else {
                     Text(Fmt.dateLabel(f.kickoff)).font(.caption).foregroundStyle(.secondary)
                 }
@@ -58,9 +58,9 @@ struct MatchVoteCard: View {
                 Divider()
                 Text("من سيفوز؟").font(.subheadline.bold())
                 HStack(alignment: .top, spacing: 6) {
-                    option("home", fixture.home.name, open)
+                    option("home", fixture.home.label, open)
                     option("draw", L.s("تعادل"), open)
-                    option("away", fixture.away.name, open)
+                    option("away", fixture.away.label, open)
                 }
                 if voteFailed {
                     Button("تعذّر تحديث التصويت · إعادة المحاولة") { Task { await refresh() } }
@@ -125,9 +125,9 @@ struct MatchOverview: View {
                     SectionHeader(title: "معلومات المباراة", symbol: "info.circle")
                     info("التاريخ", symbol: "calendar", Fmt.dateLabel(fixture.kickoff),
                          detail: fixture.status.short == "TBD" ? nil : Fmt.time(fixture.kickoff))
-                    info("البطولة", symbol: "trophy", fixture.league.name, detail: fixture.league.round)
-                    info("الحكم", symbol: "whistle", fixture.referee)
-                    info("الملعب", symbol: "mappin.and.ellipse", fixture.venue)
+                    info("البطولة", symbol: "trophy", fixture.league.label, detail: fixture.league.round.map(FootballTerm.value))
+                    info("الحكم", symbol: "whistle", fixture.referee.map { FootballNames.label(.coach,nil,$0) })
+                    info("الملعب", symbol: "mappin.and.ellipse", fixture.venue.map { FootballNames.label(.venue,nil,$0) })
                     info("القناة الناقلة", symbol: "tv", fixture.broadcast)
                 }
             }
@@ -137,7 +137,7 @@ struct MatchOverview: View {
                     if let table, !table.groups.isEmpty {
                         ForEach(Array(table.groups.enumerated()), id: \.offset) { _, group in
                             if let name = group.first?.group, table.groups.count > 1 {
-                                Text(verbatim: name).font(.caption.bold())
+                                Text(verbatim:FootballTerm.value(name)).font(.caption.bold())
                             }
                             standingsLine(nil)
                             ForEach(group) { row in standingsLine(row) }
@@ -180,7 +180,7 @@ struct MatchOverview: View {
         return HStack(spacing: 2) {
             Text(verbatim: row.map { String($0.rank) } ?? "#").frame(minWidth: 19)
             if let row { RemoteImage(url: row.team.logo, size: 19) }
-            Text(verbatim: row?.team.name ?? L.s("النادي")).lineLimit(2)
+            Text(verbatim: row?.team.label ?? L.s("النادي")).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ForEach(cells.indices, id: \.self) { i in
                 Text(verbatim: cells[i]).fontWeight(i == 4 ? .bold : .regular).frame(minWidth: 24)

@@ -108,7 +108,7 @@ struct NewsView: View {
                 HStack(spacing: 8) {
                     chip("كل الفرق", on: selected == nil, id: "news-filter-all") { team = nil }
                     ForEach(clubs, id: \.id) { c in
-                        chip(verbatim: c.name, on: selected == c.id, id: "news-filter-\(c.id)") { team = c.id }
+                        chip(verbatim: FootballNames.label(.club,c.id,c.name), on: selected == c.id, id: "news-filter-\(c.id)") { team = c.id }
                     }
                 }.padding(.vertical, 2)
             }
@@ -139,10 +139,10 @@ struct NewsView: View {
             Image(systemName: "arrow.forward").font(.caption).foregroundStyle(.secondary)
             RemoteImage(url: item.toLogo, size: 28)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: item.player).font(.subheadline.bold()).lineLimit(1)
+                Text(verbatim: FootballNames.label(.player,item.playerId,item.player)).font(.subheadline.bold()).lineLimit(1)
                 HStack(spacing: 6) {
-                    if showClub { Text(verbatim: item.sourceName).lineLimit(1) }
-                    if !item.type.isEmpty { Text(verbatim: item.type) }
+                    if showClub { Text(verbatim: FootballNames.label(.club,item.sourceTeam,item.sourceName)).lineLimit(1) }
+                    if !item.type.isEmpty { Text(verbatim: FootballTerm.value(item.type)) }
                     Text(verbatim: item.date).monospacedDigit()
                 }.font(.caption2).foregroundStyle(.secondary)
             }
@@ -212,7 +212,7 @@ struct FavoritesView: View {
                             NavigationLink(value: Route.team(t.id)) {
                                 HStack(spacing: 12) {
                                     RemoteImage(url: t.logo, size: 34).padding(8)
-                                    Text(t.name).font(.headline)
+                                    Text(t.label).font(.headline)
                                     Spacer()
                                 }
                             }
@@ -267,6 +267,7 @@ struct FavoritesView: View {
 struct SearchView: View {
     var initialQuery = ""
     @State private var q = ""
+    @State private var localPlayers: [SearchResponse.P] = []
     @State private var r: SearchResponse?
     @State private var loading = false
     @State private var error: String?
@@ -279,11 +280,14 @@ struct SearchView: View {
                     Button("إعادة المحاولة") { retry += 1 }.buttonStyle(.glass).accessibilityIdentifier("search-retry")
                 }.listRowBackground(Color.clear)
             }
+            let remotePlayers = r?.players ?? []
+            let identities = Set(remotePlayers.map(\.id))
+            let players = remotePlayers + localPlayers.filter { !identities.contains($0.id) }
+            if !players.isEmpty { Section { ForEach(players) { p in link(.player(p.id), p.photo, "person.crop.circle", FootballNames.label(.player,p.id,p.name), p.position.map(FootballTerm.value), circle: true) } } header: { Label("اللاعبون", systemImage: "person") } }
             if let r {
                 if let t = r.translated { Label("بحثنا عن: \(t)", systemImage: "character.book.closed").font(.caption).foregroundStyle(.secondary) }
-                if !r.leagues.isEmpty { Section { ForEach(r.leagues) { l in link(.league(l.id), l.logo, "trophy", l.name, l.en) } } header: { Label("البطولات", systemImage: "trophy") } }
-                if !r.teams.isEmpty { Section { ForEach(r.teams) { t in link(.team(t.id), t.logo, "shield", t.name, t.country) } } header: { Label("الفرق", systemImage: "shield") } }
-                if !r.players.isEmpty { Section { ForEach(r.players) { p in link(.player(p.id), p.photo, "person.crop.circle", p.name, p.position, circle: true) } } header: { Label("اللاعبون", systemImage: "person") } }
+                if !r.leagues.isEmpty { Section { ForEach(r.leagues) { l in link(.league(l.id), l.logo, "trophy", FootballNames.label(.league,l.id,l.en ?? l.name), nil) } } header: { Label("البطولات", systemImage: "trophy") } }
+                if !r.teams.isEmpty { Section { ForEach(r.teams) { t in link(.team(t.id), t.logo, "shield", FootballNames.label(.club,t.id,t.name), t.country.map(FootballNames.country)) } } header: { Label("الفرق", systemImage: "shield") } }
                 if !r.matches.isEmpty { Section { ForEach(r.matches) { MatchRow(f: $0).listRowBackground(Color.clear) } } header: { Label("المباريات", systemImage: "soccerball") } }
                 if let missing = r.missing, !missing.isEmpty {
                     let sections = missing.compactMap { ["leagues": L.s("البطولات"), "teams": L.s("الفرق"), "players": L.s("اللاعبون")][$0] }
@@ -291,11 +295,11 @@ struct SearchView: View {
                         Text(verbatim: L.s("تعذر تحديث هذا القسم") + " · " + sections.joined(separator: "، ")).font(.footnote)
                         Button("إعادة المحاولة") { retry += 1 }
                     }.listRowBackground(Color.clear)
-                } else if r.leagues.isEmpty && r.teams.isEmpty && r.players.isEmpty && r.matches.isEmpty && !loading {
+                } else if r.leagues.isEmpty && r.teams.isEmpty && players.isEmpty && r.matches.isEmpty && !loading {
                     EmptyState(symbol: "magnifyingglass", title: "ما لقينا نتائج").listRowBackground(Color.clear)
                 }
-            } else {
-                Section { ForEach(["ريال مدريد", "الهلال", "العين", "صلاح", "دوري أبطال أوروبا"], id: \.self) { s in Button { q = s } label: { Label(s, systemImage: "sparkle.magnifyingglass") } } } header: { Text("اقتراحات") }
+            } else if players.isEmpty {
+                Section { ForEach(L.lang == "en" ? ["Real Madrid","Al Hilal","Al Ain","Salah","UEFA Champions League"] : ["ريال مدريد", "الهلال", "العين", "صلاح", "دوري أبطال أوروبا"], id: \.self) { s in Button { q = s } label: { Label(s, systemImage: "sparkle.magnifyingglass") } } } header: { Text("اقتراحات") }
             }
         }
         .scrollContentBackground(.hidden)
@@ -308,13 +312,14 @@ struct SearchView: View {
         .onFootballReconnect { if error != nil || r?.missing?.isEmpty == false { retry += 1 } }
         .task(id: "\(q)|\(retry)") {
             let term = q.trimmingCharacters(in: .whitespaces)
-            r = nil; error = nil; loading = false
+            r = nil; error = nil; loading = false; localPlayers = []
             guard term.count >= 3 else { return }
             do { try await Task.sleep(for: .milliseconds(350)) } catch { return }
             guard !Task.isCancelled else { return }
+            localPlayers = FootballNames.localPlayers(term)
             loading = true
             let allowed = CharacterSet.urlQueryAllowed.subtracting(CharacterSet(charactersIn: "&+=?#"))
-            let enc = term.addingPercentEncoding(withAllowedCharacters: allowed) ?? term
+            let enc = FootballNames.query(term).addingPercentEncoding(withAllowedCharacters: allowed) ?? term
             do {
                 let response: SearchResponse = try await API.shared.get("/api/search?q=\(enc)", maxAge: retry > 0 ? 0 : 300)
                 guard !Task.isCancelled else { return }
@@ -425,7 +430,7 @@ struct NotificationsView: View {
         return HStack(spacing: 6) {
             if let m {
                 RemoteImage(url: m.homeLogo, size: 18)
-                Text(verbatim: "\(m.home) \(m.score ?? "×") \(m.away)").lineLimit(1).minimumScaleFactor(0.8)
+                Text(verbatim: "\(FootballNames.label(.club,nil,m.home)) \(m.score ?? "×") \(FootballNames.label(.club,nil,m.away))").lineLimit(1).minimumScaleFactor(0.8)
                 RemoteImage(url: m.awayLogo, size: 18)
             } else { Text("مباراة") }
             Spacer()
@@ -455,13 +460,13 @@ struct NoteRow: View {
             }
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(verbatim: NoteGrouping.clean(i.title)).font(.subheadline.bold()).lineLimit(2)
+                    Text(verbatim: NoteGrouping.clean(i.displayTitle)).font(.subheadline.bold()).lineLimit(2)
                     Spacer(minLength: 4)
                     Text(verbatim: "\(i.minute)'").font(.caption.bold()).monospacedDigit()
                         .padding(.horizontal, 6).padding(.vertical, 2)
                         .background(NoteGrouping.tint(i.type).opacity(0.18), in: .capsule)
                 }
-                Text(verbatim: NoteGrouping.clean(i.body)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
+                Text(verbatim: NoteGrouping.clean(i.displayBody)).font(.caption).foregroundStyle(.secondary).lineLimit(3)
                 Text(Fmt.ago(i.date)).font(.caption2).foregroundStyle(.tertiary)
             }
         }
@@ -498,7 +503,7 @@ struct SettingsView: View {
                 }
             } header: { Text("المظهر") }
             Section {
-                Picker(selection: $s.lang) { Text("العربية").tag("ar"); Text("English").tag("en") } label: { Label("اللغة", systemImage: "globe") }
+                Picker(selection: $s.lang) { Text("العربية").tag("ar"); Text("English").tag("en") } label: { Label("اللغة", systemImage: "globe") }.accessibilityIdentifier("settings-language")
                 Picker(selection: $s.tz) { ForEach(Self.zones, id: \.self) { Text($0).tag($0) } } label: { Label("المنطقة الزمنية", systemImage: "clock") }
             } header: { Text("اللغة والمنطقة") }
             Section {

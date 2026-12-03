@@ -80,7 +80,7 @@ struct Pitch: View {
                             .offset(x: -3, y: -2)
                     }
                 }
-            Text(verbatim: p.name).font(.caption2.weight(.semibold)).lineLimit(2)
+            Text(verbatim: p.label).font(.caption2.weight(.semibold)).lineLimit(2)
                 .multilineTextAlignment(.center).minimumScaleFactor(0.85)
         }.frame(maxWidth: .infinity).accessibilityElement(children: .combine)
             .playerLink(id: p.id, origin: PlayerOrigin(team: team, league: fixture.league, fixture: fixture.id, name: p.name, number: p.number, position: p.pos, photo: p.portraitURL, matchStats: p.matchStats))

@@ -29,10 +29,20 @@ final class LiveMatchReviewTests: XCTestCase {
         let tick = NSPredicate { _, _ in clock.label != first }
         XCTAssertEqual(XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: tick, object: clock)], timeout: 8), .completed)
         shot(app, "01-live")
+        let missed = app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH 'tl-goal|19|'")).firstMatch
+        for _ in 0..<5 where !missed.isHittable { app.swipeUp(velocity:.slow) }
+        XCTAssertTrue(missed.isHittable)
+        let goal = app.descendants(matching:.any).matching(NSPredicate(format:"identifier BEGINSWITH 'tl-goal|34|'")).firstMatch
+        XCTAssertTrue(goal.exists)
+        shot(app,"01b-goal-assist-missed-penalty")
     }
 
     func testScoredPenalty() {
         let app = open(1559185)
+        let decision = app.staticTexts["إلغاء تحويل البطاقة إلى حمراء"].firstMatch
+        for _ in 0..<6 where !decision.isHittable { app.swipeUp(velocity:.slow) }
+        XCTAssertTrue(decision.isHittable)
+        shot(app,"02a-var")
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH 'tl-goal|22|'")).firstMatch
         for _ in 0..<8 where !row.isHittable || row.frame.midY > app.frame.height * 0.8 {
             app.swipeUp(velocity: .slow)
@@ -55,9 +65,9 @@ final class LiveMatchReviewTests: XCTestCase {
         if search.waitForExistence(timeout: 20) {
             search.tap()
             search.typeText("Havertz")
-            let result = app.buttons.containing(.staticText, identifier:"Kai Havertz").firstMatch
+            let result = app.buttons.containing(.staticText, identifier:"كاي هافرتز").firstMatch
             if result.waitForExistence(timeout: 10) { result.tap() }
-            else if app.staticTexts["Kai Havertz"].firstMatch.exists { app.staticTexts["Kai Havertz"].firstMatch.tap() }
+            else if app.staticTexts["كاي هافرتز"].firstMatch.exists { app.staticTexts["كاي هافرتز"].firstMatch.tap() }
         }
         if !app.staticTexts["player-profile-name"].waitForExistence(timeout: 8) {
             app.terminate()
@@ -81,12 +91,28 @@ final class LiveMatchReviewTests: XCTestCase {
             }
             XCTAssertTrue(button.isHittable)
             button.tap()
-            let text = ["المشاركات","Borussia Dortmund","Chelsea","UEFA Champions League","هدف أمام Manchester City"][n]
+            let text = ["المشاركات","بوروسيا دورتموند","تشيلسي","دوري أبطال أوروبا","هدف أمام مانشستر سيتي"][n]
             let ready = key == "matches" ? app.buttons["player-game-4401915295"].firstMatch : app.staticTexts[text].firstMatch
             XCTAssertTrue(ready.waitForExistence(timeout: 15))
             sleep(n == 3 ? 5 : 2)
             shot(app, "\(10 + n)-" + key)
         }
+    }
+
+    func testSwitchSettingsLanguageInPlace() {
+        let app = XCUIApplication.fotiq()
+        app.launchArguments = ["-screen","settings","-lang","ar"]
+        app.launch()
+        let picker = app.descendants(matching:.any)["settings-language"].firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout:20))
+        picker.tap()
+        app.buttons["English"].firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout:8))
+        picker.tap()
+        let arabic = app.buttons.matching(NSPredicate(format:"label CONTAINS %@ OR label CONTAINS %@", "العربية","Arabic")).firstMatch
+        XCTAssertTrue(arabic.waitForExistence(timeout:5))
+        arabic.tap()
+        XCTAssertTrue(app.navigationBars["الإعدادات"].waitForExistence(timeout:8))
     }
 
     func testHomeLineup() { lineup(away: false) }
@@ -95,7 +121,7 @@ final class LiveMatchReviewTests: XCTestCase {
     private func lineup(away: Bool) {
         let app = open(1557453)
         app.buttons["match-tab-lineups"].tap()
-        let name = away ? "Arsenal" : "Liverpool"
+        let name = away ? "أرسنال" : "ليفربول"
         app.segmentedControls.buttons[name].tap()
         let coach = app.staticTexts["lineup-coach-name"]
         let player = app.descendants(matching: .any)[away ? "lineup-player-19465" : "lineup-player-280"].firstMatch
@@ -108,12 +134,13 @@ final class LiveMatchReviewTests: XCTestCase {
         shot(app, away ? "06-away-pitch" : "04-home-pitch")
         app.swipeUp(velocity: .slow)
         XCTAssertTrue(coach.isHittable)
+        XCTAssertEqual(coach.label, away ? "ميكيل أرتيتا" : "أندوني إيراولا")
         sleep(2)
         shot(app, away ? "07-away-bench" : "05-home-bench")
         if away {
             app.descendants(matching: .any)["lineup-sub-47315"].firstMatch.tap()
             XCTAssertTrue(app.staticTexts["player-profile-name"].waitForExistence(timeout: 15))
-            XCTAssertEqual(app.staticTexts["player-profile-name"].label, "Martín Zubimendi")
+            XCTAssertEqual(app.staticTexts["player-profile-name"].label, "مارتن زوبيميندي")
             shot(app, "08-player")
         }
     }

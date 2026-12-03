@@ -7,6 +7,23 @@ struct BARQWidgetsBundle: WidgetBundle {
     var body: some Widget { MatchLiveActivity() }
 }
 
+private extension ActivityViewContext<MatchActivityAttributes> {
+    var english: Bool { UserDefaults(suiteName:"group.ae.barq.football")?.string(forKey:"lang") == "en" }
+    var labels: MatchActivityAttributes.Labels {
+        attributes.names?[english ? "en":"ar"] ?? .init(home:attributes.homeName,away:attributes.awayName,league:attributes.league)
+    }
+    var homeShort: String { String(labels.home.filter { !$0.isWhitespace }.prefix(3)).uppercased() }
+    var awayShort: String { String(labels.away.filter { !$0.isWhitespace }.prefix(3)).uppercased() }
+    var phase: String {
+        switch state.status {
+        case "FT","AET","PEN": return english ? "Full-time":"انتهت"
+        case "HT","BT": return english ? "Break":"استراحة"
+        case "INT","SUSP": return english ? "Suspended":"متوقفة"
+        default: return "\(state.minute)′"
+        }
+    }
+}
+
 struct MatchLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: MatchActivityAttributes.self) { context in
@@ -17,10 +34,10 @@ struct MatchLiveActivity: Widget {
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
-                    Text(context.attributes.homeShort).font(.headline)
+                    Text(context.homeShort).font(.headline)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    Text(context.attributes.awayShort).font(.headline)
+                    Text(context.awayShort).font(.headline)
                 }
                 DynamicIslandExpandedRegion(.center) {
                     Text("\(context.state.homeGoals) - \(context.state.awayGoals)")
@@ -29,7 +46,7 @@ struct MatchLiveActivity: Widget {
                 DynamicIslandExpandedRegion(.bottom) {
                     VStack(spacing: 4) {
                         Text("FOTIQ").font(.caption2.weight(.heavy)).foregroundStyle(Color("BrandGreen"))
-                        Label("\(context.state.minute)'", systemImage: "dot.radiowaves.left.and.right")
+                        Label(context.phase, systemImage: "dot.radiowaves.left.and.right")
                             .font(.caption).foregroundStyle(.red)
                         if let ev = context.state.lastEvent { Text(ev).font(.caption2).lineLimit(1) }
                         if let ins = context.state.insight {
@@ -38,9 +55,9 @@ struct MatchLiveActivity: Widget {
                     }
                 }
             } compactLeading: {
-                Text("\(context.attributes.homeShort) \(context.state.homeGoals)").font(.caption.bold()).monospacedDigit()
+                Text("\(context.homeShort) \(context.state.homeGoals)").font(.caption.bold()).monospacedDigit()
             } compactTrailing: {
-                Text("\(context.state.awayGoals) \(context.attributes.awayShort)").font(.caption.bold()).monospacedDigit()
+                Text("\(context.state.awayGoals) \(context.awayShort)").font(.caption.bold()).monospacedDigit()
             } minimal: {
                 Text("\(context.state.homeGoals)-\(context.state.awayGoals)").font(.caption2.bold()).monospacedDigit().foregroundStyle(Color("BrandGreen"))
             }
@@ -55,15 +72,15 @@ struct LockScreenView: View {
         VStack(spacing: 8) {
             HStack {
                 Text("FOTIQ").font(.caption.weight(.heavy)).foregroundStyle(Color("BrandGreen"))
-                Text(context.attributes.league).font(.caption).lineLimit(1)
+                Text(context.labels.league).font(.caption).lineLimit(1)
                 Spacer()
-                Label(context.state.status == "FT" ? "انتهت" : "\(context.state.minute)'", systemImage: "circle.fill")
+                Label(context.phase, systemImage: "circle.fill")
                     .font(.caption.bold()).foregroundStyle(context.state.status == "FT" ? .secondary : Color.red)
             }
             HStack {
-                Text(context.attributes.homeName).font(.headline).lineLimit(1).frame(maxWidth: .infinity)
+                Text(context.labels.home).font(.headline).lineLimit(1).frame(maxWidth: .infinity)
                 Text("\(context.state.homeGoals) - \(context.state.awayGoals)").font(.title.bold()).monospacedDigit()
-                Text(context.attributes.awayName).font(.headline).lineLimit(1).frame(maxWidth: .infinity)
+                Text(context.labels.away).font(.headline).lineLimit(1).frame(maxWidth: .infinity)
             }
             if let ins = context.state.insight {
                 Label(ins, systemImage: "brain.head.profile").font(.caption).lineLimit(2)

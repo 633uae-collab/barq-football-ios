@@ -216,13 +216,13 @@ actor API {
     func askAnalyst(_ question: String, context: AnalystContext = AnalystContext(), history: [AnalystHistoryMessage] = []) async throws -> AnalystReply {
         let b = try await resolveBase()
         guard let url = URL(string: b + "/api/analyst/chat") else { throw APIError.bad }
-        struct Request: Encodable { let question: String; let context: AnalystContext; let history: [AnalystHistoryMessage] }
+        struct Request: Encodable { let question: String; let context: AnalystContext; let history: [AnalystHistoryMessage]; let language: String }
         var request = URLRequest(url: url)
         request.httpMethod = "POST"
         request.cachePolicy = .reloadIgnoringLocalCacheData
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
-        request.httpBody = try JSONEncoder().encode(Request(question: question, context: context, history: history))
+        request.httpBody = try JSONEncoder().encode(Request(question: question, context: context, history: history, language: L.lang))
         let data: Data, response: URLResponse
         do { (data, response) = try await analystSession.data(for: request) }
         catch {
@@ -330,7 +330,7 @@ enum APIError: LocalizedError {
 
 enum Fmt {
     static var tz: TimeZone { TimeZone(identifier: UserDefaults.standard.string(forKey: "tz") ?? "Asia/Dubai") ?? .current }
-    static var locale: Locale { Locale(identifier: (UserDefaults.standard.string(forKey: "lang") ?? "ar") == "en" ? "en_US" : "ar_AE") }
+    static var locale: Locale { Locale(identifier: DisplayLanguage.shared.code == "en" ? "en_US" : "ar_AE") }
     static func day(_ offset: Int, from: Date = Date()) -> String {
         let f = DateFormatter(); f.calendar = Calendar(identifier: .gregorian); f.timeZone = tz
         f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"
@@ -354,7 +354,7 @@ enum Fmt {
 /// In-app language lookup. `String(localized:)` follows the DEVICE language; FOTIQ lets the user pick ar/en inside the app,
 /// so non-SwiftUI strings must be resolved from the chosen .lproj explicitly.
 enum L {
-    static var lang: String { UserDefaults.standard.string(forKey: "lang") ?? "ar" }
+    static var lang: String { DisplayLanguage.shared.code }
     static func s(_ key: String) -> String {
         if let p = Bundle.main.path(forResource: lang, ofType: "lproj"), let b = Bundle(path: p) {
             return b.localizedString(forKey: key, value: key, table: nil)
@@ -364,7 +364,7 @@ enum L {
     static func f(_ key: String, _ args: CVarArg...) -> String { String(format: s(key), locale: Locale(identifier: lang), arguments: args) }
     /// Arabic labels for analyst metric keys coming from the server (`nums`).
     static func metric(_ k: String) -> String {
-        let ar: [String: String] = ["window": "الفترة", "sot": "على المرمى", "shots": "التسديدات", "corners": "الركنيات", "box": "داخل المنطقة",
+        let ar: [String: String] = ["shotsOnGoal": "على المرمى", "opponentShotsOnGoal": "تسديدات الخصم على المرمى", "observedMinutes": "دقائق مرصودة", "source": "المصدر", "engine": "محرك التحليل", "window": "الفترة", "sot": "على المرمى", "shots": "التسديدات", "corners": "الركنيات", "box": "داخل المنطقة",
                                     "poss": "الاستحواذ", "xg": "الأهداف المتوقعة", "score": "النتيجة", "minute": "الدقيقة", "pressure": "الضغط"]
         return s(ar[k] ?? k)
     }
@@ -383,6 +383,8 @@ enum AppLanguage {
 
     static func apply(_ raw: String?) {
         let lang = code(raw)
+        DisplayLanguage.shared.code = lang
+        UserDefaults(suiteName:"group.ae.barq.football")?.set(lang,forKey:"lang")
         UserDefaults.standard.set([lang], forKey: "AppleLanguages")
         if !installed {
             // Snapshot lproj bundles before swapping the class. path(forResource:) after the swap can re-enter localizedString.
