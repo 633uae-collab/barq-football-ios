@@ -152,6 +152,7 @@ private final class FootballNameIndex: @unchecked Sendable {
         return output
     }
 }
+extension Prediction.PTeam { var label: String { FootballNames.label(.club,id,name) } }
 extension TeamRef { var label: String { FootballNames.label(.club,id,name) } }
 extension LeagueRef { var label: String { FootballNames.label(.league,id,name) } }
 extension LineupPlayer.P { var label: String { FootballNames.label(.player,id,name) } }

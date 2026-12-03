@@ -667,9 +667,9 @@ struct PredictionSection: View {
                     Label("احتمالات تقديرية للفوز (API-SPORTS)", systemImage: "chart.pie").font(.headline)
                     Text("تقدير إحصائي وليس نتيجة مؤكدة").font(.caption).foregroundStyle(.secondary)
                     Chart {
-                        BarMark(x: .value("p", pct(pc.home)), y: .value("t", FootballNames.label(.club,t.home.id,t.home.name))).foregroundStyle(.blue)
+                        BarMark(x: .value("p", pct(pc.home)), y: .value("t", t.home.label)).foregroundStyle(.blue)
                         BarMark(x: .value("p", pct(pc.draw)), y: .value("t", L.s("تعادل"))).foregroundStyle(.gray)
-                        BarMark(x: .value("p", pct(pc.away)), y: .value("t", FootballNames.label(.club,t.away.id,t.away.name))).foregroundStyle(.purple)
+                        BarMark(x: .value("p", pct(pc.away)), y: .value("t", t.away.label)).foregroundStyle(.purple)
                     }
                     .chartXScale(domain: 0...100).frame(height: 140)
                     if let a = p.advice { Label("نصيحة تقديرية: \(a)", systemImage: "lightbulb").font(.callout) }
@@ -704,7 +704,7 @@ struct WhyList: View {
                     let h = Double((c[k]?.home ?? "0").replacingOccurrences(of: "%", with: "")) ?? 0
                     let a = Double((c[k]?.away ?? "0").replacingOccurrences(of: "%", with: "")) ?? 0
                     HStack {
-                        Text(Self.names[k] ?? k).frame(width: 90, alignment: .leading)
+                        Text(L.s(Self.names[k] ?? k)).frame(width: 90, alignment: .leading)
                         Text(h > a ? t.home.label : (a > h ? t.away.label : L.s("متساوي"))).bold()
                         Spacer()
                         Text("\(Int(h))% - \(Int(a))%").monospacedDigit().foregroundStyle(.secondary)
