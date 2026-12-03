@@ -34,6 +34,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
   });
   app.use(express.json({ limit: '32kb' }));
   const contexts = require('./player-context').playerContexts(storage);
+  const withMatchCoaches = require('./match-coaches').matchCoaches(storage);
   const get = async (path, query, ttl = 30000) => {
     // IDs from the secondary schedule have no meaning in primary-only endpoints.
     for (const key of ['id', 'team', 'league', 'fixture', 'h2h', 'ids']) {
@@ -73,7 +74,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       const enrich = entries => entries?.map(entry => ({ player: rosterPortrait(entry.player, club) }));
       return { ...lineup, startXI: enrich(lineup.startXI), substitutes: enrich(lineup.substitutes) };
     }));
-    return { ...result, lineups };
+    return withMatchCoaches({ ...result, lineups });
   };
   const secondaryLeaders = async (team, league, season) => {
     const [data, club] = await Promise.all([schedules.leaders(team, league, season), clubPhotos(team)]);
@@ -121,8 +122,9 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       return {...l,startXI:withStats(l.startXI),substitutes:withStats(l.substitutes),status:l.status ?? 'official'};
     }),
       statistics: f.statistics || [], fetchedAt: r.fetchedAt, stale: r.stale };
-    observations?.record(detail);
-    return detail;
+    const resolved = withMatchCoaches(detail);
+    observations?.record(resolved);
+    return resolved;
   };
   app.get('/api/match/:id', async (req, res) => {
     res.json(await matchDetail(id(req.params.id)));
