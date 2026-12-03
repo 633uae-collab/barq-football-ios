@@ -281,6 +281,18 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       res.json(await alternate());
     }
   });
+  app.get('/api/player/:id/portrait', async(req,res)=>{
+    const player=id(req.params.id);
+    let source = player;
+    if (player < OFFSET && schedules?.player) {
+      const known = contexts.lookup(player);
+      if (known?.team) {
+        const profile=await schedules.player(player, {...known,identitySeason:known.season});
+        source=profile.player.sourceId;
+      }
+    }
+    res.json({id:player,portrait:await require('./player-portrait').playerPortrait(source) ?? null});
+  });
   app.get('/api/player/:id/recent', async(req,res)=>{
     const player=id(req.params.id),league=id(req.query.league),season=await currentSeason(league,req.query.season);
     if (player>=OFFSET && schedules?.recent) return res.json({matches:await schedules.recent(player,league,season)});

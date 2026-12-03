@@ -22,3 +22,10 @@ test('advanced counters require the exact team, year, competition, player and ma
   assert.deepEqual(detailedCounts(data,path,{goals:1}),{});
   assert.deepEqual(detailedCounts(data,path.replace('teams/8','teams/3'),{}),{});
 });
+test('portrait fallback retains creator, license and file page and rejects unverified hosts',()=>{
+  const {portrait}=require('../player-portrait');
+  const item={thumburl:'https://thumb.wikimedia.org/wikipedia/commons/photo.jpg',descriptionurl:'https://commons.wikimedia.org/wiki/File:Portrait.jpg',
+    extmetadata:{Artist:{value:'<a>Original author</a>'},LicenseShortName:{value:'CC BY-SA 4.0'}}};
+  assert.deepEqual(portrait({imageinfo:[item]}),{url:item.thumburl,page:item.descriptionurl,author:'Original author',license:'CC BY-SA 4.0'});
+  assert.equal(portrait({imageinfo:[{...item,thumburl:'https://example.com/other.jpg'}]}),undefined);
+});
