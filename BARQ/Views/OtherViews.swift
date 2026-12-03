@@ -97,7 +97,7 @@ struct NewsView: View {
             }.padding()
         }
         .screenBackground()
-        .navigationTitle("الأخبار")
+        .navigationTitle(Text(verbatim: L.s("الأخبار")))
         .task(id: store.favTeams.map(\.id)) { team = nil; items = nil; await load() }
         .refreshable { await load() }
     }
@@ -239,7 +239,7 @@ struct FavoritesView: View {
         .scrollContentBackground(.hidden)
         .screenBackground()
         .environment(\.editMode, .constant(editing ? .active : .inactive))
-        .navigationTitle("المفضلة")
+        .navigationTitle(Text(verbatim: L.s("المفضلة")))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { Button(editing ? "تم" : "ترتيب", systemImage: editing ? "checkmark" : "arrow.up.arrow.down") { editing.toggle() } }
             ToolbarItem(placement: .topBarLeading) { NavigationLink(value: Route.leagues) { Image(systemName: "trophy") } }
@@ -304,7 +304,7 @@ struct SearchView: View {
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle("بحث")
+        .navigationTitle(Text(verbatim: L.s("بحث")))
         .searchable(text: $q, prompt: "فريق، لاعب، بطولة")
         .onAppear { if q.isEmpty && !initialQuery.isEmpty { q = initialQuery } }
         .overlay { if loading { ProgressView() } }
@@ -421,7 +421,7 @@ struct NotificationsView: View {
             .padding(.vertical, 4)
         }
         .screenBackground()
-        .navigationTitle("الإشعارات")
+        .navigationTitle(Text(verbatim: L.s("الإشعارات")))
         .onAppear { store.unread = 0 }
     }
 
@@ -543,7 +543,7 @@ struct SettingsView: View {
         }
         .scrollContentBackground(.hidden)
         .screenBackground()
-        .navigationTitle("الإعدادات")
+        .navigationTitle(Text(verbatim: L.s("الإعدادات")))
         .task { await refreshStatus() }
         .fullScreenCover(isPresented: $editFavs) { OnboardingView(editing: true) { editFavs = false } }
     }

@@ -515,7 +515,7 @@ struct ReorderSectionsSheet: View {
                 } header: { Text("معاينة الرئيسية") }
             }
             .environment(\.editMode, .constant(.active))
-            .navigationTitle("ترتيب الأقسام")
+            .navigationTitle(Text(verbatim: L.s("ترتيب الأقسام")))
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) { Button("تم", systemImage: "checkmark") { dismiss() }.buttonStyle(.glassProminent) }
                 ToolbarItem(placement: .cancellationAction) { Button("استعادة الافتراضي", systemImage: "arrow.counterclockwise") { withAnimation { s.homeSections = AppStore.defaultSections } }

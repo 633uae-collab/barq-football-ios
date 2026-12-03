@@ -38,7 +38,7 @@ struct LeaguesView: View {
         .screenBackground()
         .environment(\.editMode, .constant(editFavs ? .active : .inactive))
         .searchable(text: $query, prompt: "ابحث عن دوري")
-        .navigationTitle("الدوريات")
+        .navigationTitle(Text(verbatim: L.s("الدوريات")))
         .toolbar { ToolbarItem(placement: .topBarTrailing) { Button(editFavs ? "تم" : "ترتيب", systemImage: editFavs ? "checkmark" : "arrow.up.arrow.down") { editFavs.toggle() } } }
         .task { await loadCatalog() }
         .refreshable { await loadCatalog() }

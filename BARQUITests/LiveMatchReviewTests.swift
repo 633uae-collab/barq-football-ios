@@ -107,12 +107,18 @@ final class LiveMatchReviewTests: XCTestCase {
         XCTAssertTrue(picker.waitForExistence(timeout:20))
         picker.tap()
         app.buttons["English"].firstMatch.tap()
+        let favorites = app.buttons["settings-edit-favorites"]
+        let english = NSPredicate(format:"label CONTAINS[c] %@", "favorite")
+        XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:english,object:favorites)],timeout:8),.completed)
+        shot(app,"16-language-english")
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout:8))
         picker.tap()
         let arabic = app.buttons.matching(NSPredicate(format:"label CONTAINS %@ OR label CONTAINS %@", "العربية","Arabic")).firstMatch
         XCTAssertTrue(arabic.waitForExistence(timeout:5))
         arabic.tap()
         XCTAssertTrue(app.navigationBars["الإعدادات"].waitForExistence(timeout:8))
+        XCTAssertTrue(favorites.label.contains("المفضلة"))
+        shot(app,"17-language-arabic")
     }
 
     func testHomeLineup() { lineup(away: false) }

@@ -43,7 +43,7 @@ struct MatchesView: View {
             }.padding(.horizontal).padding(.bottom, 30)
         }
         .screenBackground()
-        .navigationTitle("المباريات")
+        .navigationTitle(Text(verbatim: L.s("المباريات")))
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) { NavigationLink(value: Route.calendar) { Image(systemName: "calendar") } }
         }
@@ -158,7 +158,7 @@ struct MonthPicker: View {
         NavigationStack {
             DatePicker("التاريخ", selection: $date, displayedComponents: .date)
                 .datePickerStyle(.graphical).padding()
-                .navigationTitle("اختر يوم")
+                .navigationTitle(Text(verbatim: L.s("اختر يوم")))
                 .toolbar { ToolbarItem(placement: .confirmationAction) {
                     Button("تم", systemImage: "checkmark") {
                         let cal = Calendar.current
@@ -188,7 +188,7 @@ struct CalendarView: View {
             }.padding()
         }
         .screenBackground()
-        .navigationTitle("التقويم")
+        .navigationTitle(Text(verbatim: L.s("التقويم")))
         .task(id: offset) { list = nil; error = nil; await loadCalendar() }
         .onFootballReconnect { if error != nil { Task { await loadCalendar() } } }
         .task(id: store.favTeams.map(\.id)) { favDays = await FavoriteDays.load(teams: Set(store.favTeams.map(\.id))) }

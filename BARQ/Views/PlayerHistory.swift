@@ -218,7 +218,7 @@ struct PlayerComparison: View {
                         ForEach(results) { r in Button { peer=r } label: { HStack { RemoteImage(url:r.photo,fallback:"person.crop.circle",size:36); Text(verbatim:FootballNames.label(.player,r.id,r.name)) } }.buttonStyle(.plain) }
                     }
                 }.padding()
-            }.screenBackground().navigationTitle("مقارنة اللاعبين").navigationBarTitleDisplayMode(.inline)
+            }.screenBackground().navigationTitle(Text(verbatim: L.s("مقارنة اللاعبين"))).navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement:.confirmationAction) { Button("تم") { dismiss() } } }
             .onChange(of:q) { _,_ in peer=nil; other=nil }
             .task(id:q) {
