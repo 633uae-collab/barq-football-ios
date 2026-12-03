@@ -15,7 +15,8 @@ function values(stats) {
 const tokens = name => String(name || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase().match(/\p{L}+/gu) || [];
 function samePlayer(a, name, number) {
   const full = tokens(a.displayName), short = tokens(name);
-  return (number > 0 && Number(a.jersey) === number && full.length === short.length && short.length >= 1 &&
+  if (!(number > 0)) return short.length >= 2 && short.every(word=>word.length>1) && full.join(' ')===short.join(' ');
+  return (Number(a.jersey) === number && full.length === short.length && short.length >= 1 &&
     short.every((word,i) => word === full[i] || (i === 0 && short.length >= 2 && word.length === 1 && word === full[i][0])));
 }
 function recentGames(body) {
@@ -30,13 +31,14 @@ function recentGames(body) {
 }
 async function playerProfile(s, requested, context, providers) {
   const {leagueById,reverseTeams,team} = providers;
-  let external = requested >= OFFSET ? requested-OFFSET : null;
+  let external = requested >= OFFSET ? requested-OFFSET : context.verifiedSource;
   let competition = leagueById.get(context.league);
   let roster, athlete;
   const clubID = reverseTeams.get(context.team) || (context.team > OFFSET && context.team-OFFSET);
-  if (competition && clubID && context.season) {
-    try { roster = await s.roster(competition.slug,clubID,context.season); } catch(e) { if (!external) throw e; }
-    if (roster && (team(roster.team)?.id !== context.team || roster.season?.year !== context.season)) roster=undefined;
+  const identitySeason = context.identitySeason || context.season;
+  if (competition && clubID && identitySeason) {
+    try { roster = await s.roster(competition.slug,clubID,identitySeason); } catch(e) { if (!external && !context.birth) throw e; }
+    if (roster && (team(roster.team)?.id !== context.team || roster.season?.year !== identitySeason)) roster=undefined;
     if (roster) {
       if (external) athlete = roster.athletes?.find(a => Number(a.id) === external);
       else {
@@ -45,7 +47,23 @@ async function playerProfile(s, requested, context, providers) {
       }
     }
   }
+  if (!external && context.birth && context.name) {
+    const found=await s.search(context.name);
+    const matches=(found.players || []).filter(p=>tokens(p.name).join(' ')===tokens(context.name).join(' '));
+    if (matches.length>0 && matches.length<=4) {
+      const verified=await Promise.all(matches.map(async p=>{
+        const n=p.id-OFFSET;
+        try {
+          const b=await s.cached('bio/'+n,3600000,()=>s.read(String(n),'https://sports.core.api.espn.com/v2/sports/soccer/athletes/'));
+          return Number(b.id)===n && b.dateOfBirth?.slice(0,10)===context.birth ? n : null;
+        } catch { return null; }
+      }));
+      const ids=verified.filter(Boolean);
+      if (ids.length===1) external=ids[0];
+    }
+  }
   if (!external) throw new ServiceError('PLAYER_IDENTITY_UNCONFIRMED',404);
+  if (context.season && roster?.season?.year !== context.season) { athlete=undefined; roster=undefined; }
   let bio=athlete;
   if (!bio) bio=await s.cached('bio/'+external,3600000,() => s.read(String(external),'https://sports.core.api.espn.com/v2/sports/soccer/athletes/'));
   if (Number(bio?.id)!==external || !bio.displayName) throw new ServiceError('PLAYER_NOT_FOUND',404);
@@ -53,8 +71,9 @@ async function playerProfile(s, requested, context, providers) {
   const scope=/\/leagues\/([\w.-]+)\/seasons\/(20\d\d)\/teams\/(\d+)(?:\?|$)/.exec(ref);
   const defaultLeague = /\/leagues\/([\w.-]+)(?:\?|$)/.exec(bio.defaultLeague?.$ref || '')?.[1];
   const teamRef = scope?.[3] || /\/teams\/(\d+)(?:\?|$)/.exec(bio.defaultTeam?.$ref || '')?.[1];
-  if (!competition) competition = [...leagueById.values()].find(l => l.slug === (scope?.[1] || defaultLeague));
+  if (!competition || (!athlete && scope)) competition = [...leagueById.values()].find(l => l.slug === (scope?.[1] || defaultLeague));
   let season = context.season || (scope && Number(scope[2]));
+  if (!season && athlete && roster?.season?.year) season=roster.season.year;
   if (!season && competition) {
     try { season = await s.currentSeason(competition.id); } catch { /* Keep the verified biography. */ }
   }
@@ -67,12 +86,13 @@ async function playerProfile(s, requested, context, providers) {
     } catch { /* The verified biography remains available. */ }
   }
   const p=athlete || bio, club=athlete && team(roster.team);
-  const player={id:requested, sourceId:OFFSET+external, birthDate:p.dateOfBirth || bio.dateOfBirth, name:p.displayName, photo:p.headshot?.href || bio.headshot?.href || (requested < OFFSET ? `https://media.api-sports.io/football/players/${requested}.png` : undefined),
+  const player={id:requested, sourceId:OFFSET+external, birthDate:p.dateOfBirth || bio.dateOfBirth, name:p.displayName, photo:p.headshot?.href || bio.headshot?.href || (requested < OFFSET ? `https://media.api-sports.io/football/players/${requested}.png` : `https://a.espncdn.com/i/headshots/soccer/players/full/${external}.png`),
     number:/^\d+$/.test(p.jersey) ? Number(p.jersey):undefined, position:p.position?.displayName, age:p.age,
     nationality:p.citizenship,height:p.displayHeight,weight:p.displayWeight, foot:p.preferredFoot?.displayName, team:club};
   const categories=athlete?.statistics?.splits?.categories;
-  const stats=categories?.length && competition && club ? [{team:club,league:{id:competition.id,name:competition.name,season},
+  const rosterRows=categories?.length && competition && club ? [{team:club,league:{id:competition.id,name:competition.name,season},
     pos:p.position?.displayName,...values(categories.flatMap(c=>c.stats || [])),...athlete.fotiqAdvanced}] : [];
+  const stats = season ? await require('./player-season-stats').seasonRows(s,external,season,player.position,providers,rosterRows) : rosterRows;
   return {player,stats,season,source:'ESPN'};
 }
 module.exports={values,recentGames,playerProfile};

@@ -33,13 +33,16 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     next();
   });
   app.use(express.json({ limit: '32kb' }));
+  const contexts = require('./player-context').playerContexts(storage);
   const get = async (path, query, ttl = 30000) => {
     // IDs from the secondary schedule have no meaning in primary-only endpoints.
     for (const key of ['id', 'team', 'league', 'fixture', 'h2h', 'ids']) {
       if (query[key] && String(query[key]).split('-').some(value => Number(value) >= OFFSET))
         throw new ServiceError('PRIMARY_DATA_UNAVAILABLE', 404);
     }
-    return provider.get(pathFor(path, query), ttl);
+    const result = await provider.get(pathFor(path, query), ttl);
+    contexts.observe(path,query,result.data);
+    return result;
   };
   const catalog = () => get('/leagues', { current: 'true' }, 86400000);
   const currentSeason = async (leagueId, raw) => {
@@ -227,6 +230,8 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     const parts = await Promise.allSettled([get('/fixtures',{team,next:10,timezone:TZ},300000),
       get('/fixtures',{team,last:10,timezone:TZ},300000),get('/players/squads',{team},86400000),get('/transfers',{team},86400000)]);
     const [next,last,squad,transfers]=parts.map(p=>p.status==='fulfilled'?p.value:undefined);
+    const league = (next?.data[0] || last?.data[0])?.league;
+    for (const p of squad?.data[0]?.players || []) contexts.remember(p,team,league?.id,league?.season);
     res.json({...info.data[0],next:next?.data.map(N.fixture),last:last?.data.map(N.fixture),
       squad:squad?.data[0]?.players?.map(p=>({...p,pos:p.position})),
       transfers:transfers?.data.flatMap(p=>(p.transfers || []).map(t=>({player:p.player,date:t.date,
@@ -240,7 +245,18 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     if (raw.season!==undefined && (!/^20\d{2}$/.test(raw.season) || +raw.season>new Date().getUTCFullYear()+1)) throw new ServiceError('INVALID_SEASON',400);
     const context={season:raw.season && Number(raw.season),team:raw.team && id(raw.team),league:raw.league && id(raw.league),
       name:typeof raw.name==='string'?raw.name.slice(0,120):'',number:Number(raw.number)};
-    const alternate=()=>schedules.player(player,context);
+    const known = player < OFFSET ? contexts.lookup(player) : undefined;
+    const published = player < OFFSET ? require('./player-external').publication(player) : undefined;
+    const alternate=async()=>{
+      const origin = known?.team ? known : context;
+      const alternateContext = {...origin,season:context.season,
+        identitySeason:origin.season, birth:known?.birth, name:known?.name || context.name};
+      if (published?.canonicalId===player) {
+        const source=Object.entries(require('./catalog/player-publications.json')).find(([,p])=>p===published);
+        if (source) alternateContext.verifiedSource=Number(source[0])-OFFSET;
+      }
+      return schedules.player(player,alternateContext);
+    };
     if (schedules?.player && player>=OFFSET) return res.json(await alternate());
     try {
       let season=context.season;
@@ -253,9 +269,15 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
       const data=result.data.find(p=>p.player?.id===player);
       if (!data) throw new ServiceError('PLAYER_NOT_FOUND',404);
       const stats=(data.statistics || []).map(N.playerStat);
+      if (schedules?.player && !stats.some(row=>Object.keys(row).some(k=>!['team','league','pos'].includes(k) && row[k]!=null))) {
+        try {
+          const other=await alternate();
+          if (other.stats?.length && other.season===season) return res.json({...other,player:{...other.player,...data.player}});
+        } catch { /* Retain the primary source's verified profile. */ }
+      }
       res.json({player:data.player,stats,season,stale:result.stale});
     } catch (e) {
-      if (!schedules?.player || !context.team || !context.league || !context.name || !(context.number>0)) throw e;
+      if (!schedules?.player || !(known || published || (context.team && context.league && context.name))) throw e;
       res.json(await alternate());
     }
   });

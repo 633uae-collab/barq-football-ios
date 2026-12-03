@@ -8,6 +8,7 @@ function openStorage(path) {
   const connection = new DatabaseSync(path, { timeout: 5000 });
   if (path !== ':memory:') chmodSync(path, 0o600);
   connection.exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;
+    CREATE TABLE IF NOT EXISTS player_context(id INTEGER PRIMARY KEY, context TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS match_votes(fixture INTEGER NOT NULL, voter TEXT NOT NULL, choice TEXT NOT NULL CHECK(choice IN ('home','draw','away')), PRIMARY KEY(fixture,voter));
     CREATE TABLE IF NOT EXISTS prefs(device TEXT PRIMARY KEY, body TEXT NOT NULL, at INTEGER NOT NULL);`);
   return {
