@@ -131,7 +131,8 @@ struct AnalystChatView: View {
                         }.accessibilityIdentifier("analyst-saved-conversation")
                     }
                     NavigationLink(en ? "Live insights & comparisons" : "التحليل المباشر والمقارنات") { AnalystInsightsView() }
-                }.navigationTitle(en ? "Conversations" : "المحادثات")
+                }
+                .id(DisplayLanguage.shared.code).navigationTitle(en ? "Conversations" : "المحادثات")
                     .toolbar { ToolbarItem(placement: .confirmationAction) { Button(en ? "Done" : "تم") { showingHistory = false } } }
             }
         }

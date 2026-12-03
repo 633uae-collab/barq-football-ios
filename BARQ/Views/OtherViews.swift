@@ -236,6 +236,7 @@ struct FavoritesView: View {
             }
             Section { FavoriteCompetitionStrip().listRowBackground(Color.clear) }
         }
+        .id(DisplayLanguage.shared.code)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .environment(\.editMode, .constant(editing ? .active : .inactive))
@@ -302,6 +303,7 @@ struct SearchView: View {
                 Section { ForEach(L.lang == "en" ? ["Real Madrid","Al Hilal","Al Ain","Salah","UEFA Champions League"] : ["ريال مدريد", "الهلال", "العين", "صلاح", "دوري أبطال أوروبا"], id: \.self) { s in Button { q = s } label: { Label(s, systemImage: "sparkle.magnifyingglass") } } } header: { Text("اقتراحات") }
             }
         }
+        .id(DisplayLanguage.shared.code)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle(Text(verbatim: L.s("بحث")))
@@ -412,6 +414,7 @@ struct NotificationsView: View {
                 } header: { header(g) }
             }
         }
+        .id(DisplayLanguage.shared.code)
         .scrollContentBackground(.hidden)
         .safeAreaInset(edge: .top, spacing: 0) {
             GlassDragPicker(choices: NoteKind.allCases.map {
@@ -541,6 +544,8 @@ struct SettingsView: View {
                 Text("البيانات من API-SPORTS عبر خادم FOTIQ. مفتاح API لا يُخزن في التطبيق.").font(.footnote).foregroundStyle(.secondary)
             }
         }
+        // Form keeps its UIKit row transforms when the interface switches between RTL and LTR.
+        .id(s.lang)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .navigationTitle(Text(verbatim: L.s("الإعدادات")))

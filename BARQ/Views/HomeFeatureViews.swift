@@ -425,6 +425,7 @@ struct AddFavoritesSheet: View {
                     }
                 }
             }
+            .id(DisplayLanguage.shared.code)
             .searchable(text: $q)
             .navigationTitle(Text(verbatim: L.s("إضافة مباريات")))
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("تم", systemImage: "checkmark") { dismiss() }.buttonStyle(.glassProminent).accessibilityIdentifier("pick-done") } }

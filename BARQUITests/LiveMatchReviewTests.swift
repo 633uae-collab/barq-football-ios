@@ -1,4 +1,5 @@
 import XCTest
+import Vision
 
 final class LiveMatchReviewTests: XCTestCase {
     private func open(_ id: Int) -> XCUIApplication {
@@ -99,7 +100,7 @@ final class LiveMatchReviewTests: XCTestCase {
         }
     }
 
-    func testSwitchSettingsLanguageInPlace() {
+    func testSwitchSettingsLanguageInPlace() throws {
         let app = XCUIApplication.fotiq()
         app.launchArguments = ["-screen","settings","-lang","ar"]
         app.launch()
@@ -110,6 +111,14 @@ final class LiveMatchReviewTests: XCTestCase {
         let favorites = app.buttons["settings-edit-favorites"]
         let english = NSPredicate(format:"label CONTAINS[c] %@", "favorite")
         XCTAssertEqual(XCTWaiter.wait(for:[XCTNSPredicateExpectation(predicate:english,object:favorites)],timeout:8),.completed)
+        // Accessibility labels can be correct even when UIKit mirrors the rendered rows.
+        let image = try XCTUnwrap(app.screenshot().image.cgImage)
+        let request = VNRecognizeTextRequest()
+        request.recognitionLanguages = ["en-US"]
+        request.recognitionLevel = .accurate
+        try VNImageRequestHandler(cgImage: image).perform([request])
+        let words = (request.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: " ").lowercased()
+        XCTAssertTrue(words.contains("favorite") && words.contains("appearance"), "English settings rows must read left to right: \(words)")
         shot(app,"16-language-english")
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout:8))
         picker.tap()

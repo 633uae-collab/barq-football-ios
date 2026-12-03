@@ -514,6 +514,7 @@ struct ReorderSectionsSheet: View {
                     .accessibilityIdentifier("reorder-preview")
                 } header: { Text("معاينة الرئيسية") }
             }
+            .id(DisplayLanguage.shared.code)
             .environment(\.editMode, .constant(.active))
             .navigationTitle(Text(verbatim: L.s("ترتيب الأقسام")))
             .toolbar {

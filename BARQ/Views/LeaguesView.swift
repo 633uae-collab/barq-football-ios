@@ -34,6 +34,7 @@ struct LeaguesView: View {
                 }
             } else if error == nil { ProgressView() }
         }
+        .id(DisplayLanguage.shared.code)
         .scrollContentBackground(.hidden)
         .screenBackground()
         .environment(\.editMode, .constant(editFavs ? .active : .inactive))
