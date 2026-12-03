@@ -46,6 +46,9 @@ class Handler(BaseHTTPRequestHandler):
         elif url.path == "/review/api/search" and parse_qs(url.query).get("q",[""])[0].lower() == "havertz":
             archive = json.loads((root / "real-profile-review.json").read_text())
             body = {"q":"Havertz","players":[archive["profile"]["player"]],"teams":[],"leagues":[],"matches":[]}
+        elif url.path in ("/review/api/player/4000362150", "/review/api/player/4000362150/portrait"):
+            archive = json.loads((root / "real-player-362150-review.json").read_text())
+            body = archive["portrait" if url.path.endswith("/portrait") else "profile"]
         elif url.path.startswith("/review/api/player/4000231182"):
             archive = json.loads((root / "real-profile-review.json").read_text())
             section = url.path.rsplit("/",1)[-1]

@@ -58,6 +58,19 @@ final class LiveMatchReviewTests: XCTestCase {
         shot(app, "03-break")
     }
 
+    func testVerifiedPortraitAndPublishedSeason() {
+        let app = XCUIApplication.fotiq()
+        app.launchArguments = ["-screen","player","-id","4000362150","-lang","ar","-apiOverride","https://127.0.0.1:8443/review"]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["player-profile-name"].waitForExistence(timeout: 30))
+        let credit = app.descendants(matching: .any)["player-portrait-credit-4000362150"].firstMatch
+        XCTAssertTrue(credit.waitForExistence(timeout: 55))
+        shot(app, "22-player-portrait")
+        app.buttons["player-tab-stats"].tap()
+        XCTAssertTrue(app.staticTexts["دقائق اللعب"].waitForExistence(timeout: 20))
+        shot(app, "23-player-season")
+    }
+
     func testPlayerSections() {
         let app = XCUIApplication.fotiq()
         app.launchArguments = ["-startTab","search","-lang","ar","-apiOverride","https://127.0.0.1:8443/review"]

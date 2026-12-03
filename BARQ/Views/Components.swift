@@ -67,8 +67,13 @@ final class ImageStore {
                     mem.setObject(decoded, forKey: key)
                     return decoded
                 }
+                var request = URLRequest(url: url)
+                if ["thumb.wikimedia.org","upload.wikimedia.org"].contains(url.host ?? "") {
+                    request.setValue("FOTIQ/1.0 (+https://github.com/633uae-collab/barq-football-ios)", forHTTPHeaderField: "User-Agent")
+                    request.setValue("image/*", forHTTPHeaderField: "Accept")
+                }
                 for attempt in 0..<2 {
-                    if let (data, response) = try? await session.data(from: url),
+                    if let (data, response) = try? await session.data(for: request),
                        (response as? HTTPURLResponse)?.statusCode == 200,
                        !isProviderPlaceholder(data, url:url), let image = UIImage(data: data) {
                         let decoded = image.preparingForDisplay() ?? image
@@ -81,6 +86,7 @@ final class ImageStore {
                         mem.setObject(decoded, forKey: key)
                         return decoded
                     }
+                    session.configuration.urlCache?.removeCachedResponse(for: request)
                     if Task.isCancelled { return nil }
                     try? await Task.sleep(for: .milliseconds(400 * (attempt + 1)))
                 }
@@ -122,6 +128,7 @@ struct PlayerPortrait: View {
             if let asset, size >= 96 {
                 Link("© " + asset.author + " · " + asset.license, destination: asset.page)
                     .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+                    .accessibilityIdentifier("player-portrait-credit-\(lookupID ?? 0)")
             }
         }
     }
