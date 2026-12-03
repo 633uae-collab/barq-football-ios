@@ -97,6 +97,12 @@ final class LiveMatchReviewTests: XCTestCase {
             XCTAssertTrue(ready.waitForExistence(timeout: 15))
             sleep(n == 3 ? 5 : 2)
             shot(app, "\(10 + n)-" + key)
+            if key == "stats" {
+                let passing = app.staticTexts["دقة التمرير"].firstMatch
+                for _ in 0..<5 where !passing.isHittable { app.swipeUp(velocity: .slow) }
+                XCTAssertTrue(passing.isHittable)
+                shot(app, "21-season-passing")
+            }
         }
     }
 

@@ -3,6 +3,7 @@
     "player": {
       "id": 4000231182,
       "sourceId": 4000231182,
+      "birthDate": "1999-06-11T07:00Z",
       "name": "Kai Havertz",
       "photo": "https://resources.premierleague.com/premierleague25/photos/players/110x140/219847.png",
       "number": 29,
@@ -15,11 +16,26 @@
         "id": 42,
         "name": "Arsenal",
         "logo": "https://a.espncdn.com/i/teamlogos/soccer/500/359.png"
-      },
-      "birthDate": "1999-06-11T07:00Z"
+      }
     },
     "stats": [
       {
+        "starts": 11,
+        "apps": 12,
+        "goals": 4,
+        "assists": 1,
+        "shots": 19,
+        "sot": 9,
+        "yellow": 1,
+        "red": 0,
+        "saves": 0,
+        "tackles": 3,
+        "penaltyScored": 0,
+        "minutes": 916,
+        "passes": 229,
+        "keyPasses": 6,
+        "penaltyMissed": 0,
+        "accuracy": "79",
         "team": {
           "id": 42,
           "name": "Arsenal",
@@ -31,17 +47,195 @@
           "season": 2026
         },
         "pos": "Forward",
-        "apps": 12,
-        "goals": 4,
+        "xG": 3.45,
+        "xA": 0.79
+      },
+      {
+        "starts": 4,
+        "apps": 4,
+        "goals": 0,
+        "assists": 0,
+        "shots": 4,
+        "sot": 2,
+        "yellow": 0,
+        "red": 0,
+        "saves": 0,
+        "tackles": 2,
+        "penaltyScored": 0,
+        "minutes": 169,
+        "passes": 79,
+        "keyPasses": 4,
+        "penaltyMissed": 0,
+        "accuracy": "83.5",
+        "team": {
+          "id": 4000000481,
+          "name": "Germany"
+        },
+        "league": {
+          "id": 4000002395,
+          "name": "UEFA Nations League",
+          "season": 2026
+        },
+        "pos": "Forward"
+      },
+      {
+        "starts": 1,
+        "apps": 3,
+        "goals": 0,
         "assists": 1,
-        "shots": 19,
-        "sot": 9,
+        "shots": 1,
+        "sot": 0,
+        "yellow": 2,
+        "red": 0,
+        "saves": 0,
+        "tackles": 0,
+        "penaltyScored": 0,
+        "minutes": 110,
+        "passes": 35,
+        "keyPasses": 4,
+        "penaltyMissed": 0,
+        "accuracy": "88.6",
+        "team": {
+          "id": 42,
+          "name": "Arsenal"
+        },
+        "league": {
+          "id": 2,
+          "name": "UEFA Champions League",
+          "season": 2026
+        },
+        "pos": "Forward"
+      },
+      {
+        "starts": 1,
+        "apps": 1,
+        "goals": 1,
+        "assists": 0,
+        "shots": 1,
+        "sot": 1,
+        "yellow": 0,
+        "red": 0,
+        "saves": 0,
+        "tackles": 0,
+        "penaltyScored": 0,
+        "minutes": 75,
+        "passes": 13,
+        "keyPasses": 0,
+        "penaltyMissed": 0,
+        "accuracy": "92.3",
+        "team": {
+          "id": 42,
+          "name": "Arsenal"
+        },
+        "league": {
+          "id": 4000005329,
+          "name": "English FA Community Shield",
+          "season": 2026
+        },
+        "pos": "Forward"
+      },
+      {
+        "team": {
+          "id": 42,
+          "name": "Arsenal"
+        },
+        "league": {
+          "id": 48,
+          "name": "English Carabao Cup",
+          "season": 2026
+        },
+        "pos": "Forward",
+        "starts": 1,
+        "yellow": 0,
+        "red": 0,
+        "goals": 0,
+        "assists": 0,
+        "shots": 7,
+        "sot": 1
+      },
+      {
+        "starts": 3,
+        "apps": 3,
+        "goals": 2,
+        "assists": 1,
+        "shots": 6,
+        "sot": 4,
+        "yellow": 0,
+        "red": 0,
+        "saves": 0,
+        "tackles": 3,
+        "penaltyScored": 1,
+        "minutes": 169,
+        "passes": 61,
+        "keyPasses": 4,
+        "penaltyMissed": 0,
+        "accuracy": "82",
+        "team": {
+          "id": 4000000481,
+          "name": "Germany"
+        },
+        "league": {
+          "id": 4000003922,
+          "name": "International Friendly",
+          "season": 2026
+        },
+        "pos": "Forward"
+      },
+      {
+        "starts": 4,
+        "apps": 4,
+        "goals": 3,
+        "assists": 0,
+        "shots": 12,
+        "sot": 7,
         "yellow": 1,
         "red": 0,
         "saves": 0,
-        "minutes": 911,
-        "xG": 3.45,
-        "xA": 0.78
+        "tackles": 3,
+        "penaltyScored": 1,
+        "minutes": 355,
+        "passes": 123,
+        "keyPasses": 1,
+        "penaltyMissed": 0,
+        "accuracy": "82.9",
+        "team": {
+          "id": 4000000481,
+          "name": "Germany"
+        },
+        "league": {
+          "id": 1,
+          "name": "FIFA World Cup",
+          "season": 2026
+        },
+        "pos": "Forward"
+      },
+      {
+        "starts": 1,
+        "apps": 1,
+        "goals": 0,
+        "assists": 0,
+        "shots": 2,
+        "sot": 1,
+        "yellow": 0,
+        "red": 0,
+        "saves": 0,
+        "tackles": 0,
+        "penaltyScored": 0,
+        "minutes": 78,
+        "passes": 37,
+        "keyPasses": 0,
+        "penaltyMissed": 0,
+        "accuracy": "83.8",
+        "team": {
+          "id": 42,
+          "name": "Arsenal"
+        },
+        "league": {
+          "id": 4000011108,
+          "name": "Emirates Cup",
+          "season": 2026
+        },
+        "pos": "Forward"
       }
     ],
     "season": 2026,

@@ -101,9 +101,40 @@ struct PlayerPortrait: View {
     var size: CGFloat
     var circle = false
 
+    private struct Credit: Decodable {
+        let url: String
+        let page: URL
+        let author: String
+        let license: String
+    }
+    private struct Response: Decodable { let id: Int; let portrait: Credit? }
+    @State private var credited: (id: Int, image: Credit)?
+    private var lookupID: Int? { sourceID ?? id }
+    private var asset: Credit? { credited?.id == lookupID ? credited?.image : nil }
+
     var body: some View {
-        let urls = [validPortrait(photo),validPortrait(other),playerPortraitAddress(id),playerPortraitAddress(sourceID)].compactMap { $0 }
-        RemoteImage(url: urls.first, otherURLs: Array(urls.dropFirst()), fallback: "person.crop.circle", size: size, circle: circle)
+        let urls = [asset?.url,validPortrait(photo),validPortrait(other),playerPortraitAddress(id),playerPortraitAddress(sourceID)].compactMap { $0 }
+        VStack(spacing: 2) {
+            RemoteImage(url: urls.first, otherURLs: Array(urls.dropFirst()), fallback: "person.crop.circle", size: size, circle: circle, onUnavailable: loadCredit)
+                .contextMenu {
+                    if let asset { Link("© " + asset.author + " · " + asset.license, destination: asset.page) }
+                }
+            if let asset, size >= 96 {
+                Link("© " + asset.author + " · " + asset.license, destination: asset.page)
+                    .font(.caption2).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+    }
+    private func loadCredit() async {
+        guard let lookupID, asset == nil, !Task.isCancelled else { return }
+        let path = "/api/player/\(lookupID)/portrait"
+        guard let response: Response = try? await API.shared.get(path, maxAge: 86400, attempts: 1),
+              response.id == lookupID, let credit = response.portrait, !Task.isCancelled,
+              credit.page.scheme == "https", credit.page.host == "commons.wikimedia.org",
+              let url = URL(string: credit.url), url.scheme == "https",
+              ["thumb.wikimedia.org","upload.wikimedia.org"].contains(url.host ?? ""),
+              await ImageStore.shared.image(url) != nil, !Task.isCancelled else { return }
+        credited = (lookupID, credit)
     }
 }
 
@@ -115,6 +146,7 @@ struct RemoteImage: View {
     var size: CGFloat = 32
     var circle = false
     var waitForLaunch = true
+    var onUnavailable: (() async -> Void)? = nil
     @Environment(\.launchPreparedImages) private var prepared
     @State private var loaded: (address: String, image: UIImage)?
     @State private var imageAttempt = 0
@@ -130,7 +162,7 @@ struct RemoteImage: View {
         }
         .task(id: "\(url ?? "")|\(alternateURL ?? "")|\(otherURLs.joined(separator: "|"))|\(imageAttempt)") {
             guard !Task.isCancelled else { return }
-            guard let s = url, let u = URL(string: s) else { loaded = nil; return }
+            guard let s = url, let u = URL(string: s) else { loaded = nil; await onUnavailable?(); return }
             // Prepared launch pixels participate in the first body evaluation;
             // do not enqueue one @State transaction per cached logo afterwards.
             if prepared[s] != nil { return }
@@ -154,6 +186,7 @@ struct RemoteImage: View {
             }
             guard !Task.isCancelled else { return }
             withAnimation(.easeOut(duration: 0.2)) { loaded = r.map { (s, $0) } }
+            if r == nil { await onUnavailable?() }
         }
     }
 }

@@ -68,7 +68,7 @@ struct Pitch: View {
 
     private func portrait(_ p: LineupPlayer.P, size: CGFloat) -> some View {
         return VStack(spacing: 3) {
-            RemoteImage(url: p.portraitURL, alternateURL: p.alternatePortrait, fallback: "person.fill", size: size, circle: true)
+            PlayerPortrait(id: p.id, photo: p.portraitURL, size: size, circle: true)
                 .background(.white.opacity(0.15), in: Circle())
                 .overlay { Circle().strokeBorder(.white.opacity(0.66), lineWidth: 1) }
                 .overlay(alignment: .topLeading) {

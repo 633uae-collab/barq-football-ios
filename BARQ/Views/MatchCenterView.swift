@@ -551,7 +551,7 @@ struct LineupSection: View {
                                 ForEach(Array(subs.enumerated()), id: \.offset) { _, entry in
                                     let p = entry.player
                                     VStack(spacing: 4) {
-                                        RemoteImage(url: p.portraitURL, alternateURL: p.alternatePortrait, fallback: "person.fill", size: 44, circle: true)
+                                        PlayerPortrait(id: p.id, photo: p.portraitURL, size: 44, circle: true)
                                             .background(.primary.opacity(0.06), in: Circle())
                                             .overlay(alignment: .bottomTrailing) {
                                                 if let n = p.number {
