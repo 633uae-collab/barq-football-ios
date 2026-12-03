@@ -123,14 +123,15 @@ function details(body, expected) {
     const description=[type,label,e.shortText].filter(Boolean).join(' ').toLowerCase();
     const penalty=/penalty/.test(description) || /converts? the penalty|from the penalty spot/i.test(e.text || '');
     const missed=penalty && /miss|saved|woodwork|off target/.test(description) && !e.scoringPlay;
-    const kind=e.scoringPlay || missed ? 'Goal' : /card/.test(type) ? 'Card' : /substitution/.test(type) ? 'subst' : null;
+    const review=/\bvar\b|video (?:assistant|review)|var[-_]?(?:decision|review)/i.test([type,label].join(' '));
+    const kind=review ? 'Var' : e.scoringPlay || missed ? 'Goal' : /card/.test(type) ? 'Card' : /substitution/.test(type) ? 'subst' : null;
     const side=ref(e.team),clock=/^(\d+)'?(?:\+(\d+))?/.exec(e.clock?.displayValue || '');
     if(!kind || !side || !clock) continue;
     const persons=(e.participants || []).map(p=>p.athlete).map(p=>p?.displayName ? {name:p.displayName,id:externalId(p.id)?OFFSET+Number(p.id):undefined}:undefined);
     const confirmed=(e.text || '').split(/assisted by /i)[1];
     const simplify=s=>String(s || '').normalize('NFD').replace(/\p{M}/gu,'').toLowerCase();
     const assist=persons[1] && (kind==='subst' || (kind==='Goal' && !penalty && confirmed && simplify(confirmed).startsWith(simplify(persons[1].name)))) ? persons[1]:undefined;
-    const detail=missed?'Missed Penalty':kind==='Goal' && penalty?'Penalty':label;
+    const detail=review ? [label,e.shortText,e.text].filter(Boolean).join(' · ') : missed?'Missed Penalty':kind==='Goal' && penalty?'Penalty':label;
     events.push({type:kind,detail,team:side,time:{elapsed:+clock[1],extra:clock[2]?+clock[2]:undefined},player:persons[0],assist});
   }
   const lineups = [];

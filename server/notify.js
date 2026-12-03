@@ -6,6 +6,8 @@
 // - APNs HTTP/2 token auth (.p8 from env). Without a key everything is queued in `outbox` with status 'no_apns_key'.
 const http2 = require('http2'), crypto = require('crypto'), fs = require('fs');
 
+const {eventText,lastEventText,fixtureLabels}=require('./notification-language');
+const {name}=require('./football-names');
 const TOPIC = process.env.APNS_TOPIC || 'ae.barq.football';
 const APNS_HOST = process.env.APNS_ENV === 'production' ? 'https://api.push.apple.com' : 'https://api.sandbox.push.apple.com';
 const POLL_MS = 30e3;
@@ -26,11 +28,11 @@ function detect(prev, f) {
   for (const e of f.events || []) {
     const t = `${e.time?.elapsed ?? 0}${e.time?.extra ? '+' + e.time.extra : ''}'`;
     if (e.type === 'Goal' && e.detail !== 'Missed Penalty') {
-      out.push({ type: 'goal', playerId: e.player?.id, k: `goal:${e.team?.id}:${e.player?.id ?? e.player?.name}:${e.time?.elapsed}:${e.time?.extra ?? 0}`,
+      out.push({ type: 'goal', source:e, playerId: e.player?.id, k: `goal:${e.team?.id}:${e.player?.id ?? e.player?.name}:${e.time?.elapsed}:${e.time?.extra ?? 0}`,
         title: `هدف ${t} · ${H} ${sc} ${A}`, body: `${e.player?.name || e.team?.name || ''}${e.detail === 'Own Goal' ? ' (عكسي)' : e.detail === 'Penalty' ? ' (جزاء)' : ''} · ${e.team?.name}` });
     }
     if (e.type === 'Card' && /Red/i.test(e.detail || '')) {
-      out.push({ type: 'red', k: `red:${e.player?.id ?? e.player?.name}:${e.time?.elapsed}`, title: `طرد ${t} · ${H} ${sc} ${A}`, body: `${e.player?.name || ''} · ${e.team?.name}` });
+      out.push({ type: 'red', source:e, k: `red:${e.player?.id ?? e.player?.name}:${e.time?.elapsed}`, title: `طرد ${t} · ${H} ${sc} ${A}`, body: `${e.player?.name || ''} · ${e.team?.name}` });
     }
   }
   return out.map(x => ({ ...x, fixture: id }));
@@ -103,7 +105,7 @@ function start(app, { cached, q, db, save, todayStr, TZ, health, resolveScorer }
       const k = `${ev.fixture}:${ev.k}`;
       if (q('SELECT 1 FROM notif_sent WHERE device=? AND k=?', [t.device, k]).length) continue;
       db.run('INSERT INTO notif_sent(device,k,at) VALUES(?,?,?)', [t.device, k, Date.now()]);
-      send(t.token, 'apns', { aps: { alert: { title: ev.title, body: ev.body }, sound: 'default', 'thread-id': `fixture-${ev.fixture}`,
+      send(t.token, 'apns', { aps: { alert: eventText(ev,f,p.language), sound: 'default', 'thread-id': `fixture-${ev.fixture}`,
         'interruption-level': ['goal', 'red', 'kickoff'].includes(ev.type) ? 'time-sensitive' : 'active' }, fixture: ev.fixture, type: ev.type }, t.device);
     }
   }
@@ -129,7 +131,7 @@ function start(app, { cached, q, db, save, todayStr, TZ, health, resolveScorer }
       const raw=await cached('/transfers?player='+id,6*3600e3);
       if(raw.stale) return;
       for(const row of raw.data.filter(r=>r.player?.id===id)) for(const t of row.transfers || []) {
-        if(t.date && t.teams?.in?.name) items.push({category:'transfer',date:t.date,title:row.player.name+' · '+t.teams.in.name});
+        if(t.date && t.teams?.in?.name) items.push({category:'transfer',player:row.player,club:t.teams.in,date:t.date,title:row.player.name+' · '+t.teams.in.name});
       }
     }
     const key=n=>[n.date,n.category,n.title].join('|');
@@ -141,7 +143,9 @@ function start(app, { cached, q, db, save, todayStr, TZ, health, resolveScorer }
       for(const t of subs.toks.filter(t=>t.kind==='apns' && subs.prefs.get(t.device)?.followedPlayers?.some(x=>x.id===id))) {
         const k='player:'+id+':'+key(n);
         if(q('SELECT 1 FROM notif_sent WHERE device=? AND k=?',[t.device,k]).length) continue;
-        if(await send(t.token,'apns',{aps:{alert:{title:'خبر لاعب تتابعه',body:n.title},sound:'default','thread-id':'player-'+id},player:id,type:n.category},t.device))
+        const lang=subs.prefs.get(t.device)?.language || 'ar';
+        const body=n.club ? name('player',n.player,lang)+' · '+name('club',n.club,lang) : lang==='en' ? (n.titleEn || n.title) : (n.titleAr || n.title);
+        if(await send(t.token,'apns',{aps:{alert:{title:lang==='en'?'News about a player you follow':'خبر لاعب تتابعه',body},sound:'default','thread-id':'player-'+id},player:id,type:n.category},t.device))
           db.run('INSERT OR IGNORE INTO notif_sent(device,k,at) VALUES(?,?,?)',[t.device,k,now]);
       }
     }
@@ -179,24 +183,24 @@ function start(app, { cached, q, db, save, todayStr, TZ, health, resolveScorer }
           // Live Activity update/end on change only
           if (!prev || prev.status !== f.fixture.status.short || prev.goals !== goalsNow || LIVE.has(f.fixture.status.short)) {
             const lastEv = [...(f.events || [])].reverse().find(e => e.type === 'Goal' || e.type === 'Card');
-            const le = lastEv ? `${lastEv.type === 'Goal' ? 'هدف' : (lastEv.detail || 'بطاقة')} - ${lastEv.player?.name || lastEv.team?.name} ${lastEv.time?.elapsed}'` : null;
             const done = DONE.has(f.fixture.status.short);
             for (const t of subs.toks.filter(t => t.kind === 'liveactivity' && t.fixture === id)) {
               const k = `${id}:la:${f.fixture.status.short}:${goalsNow}:${f.fixture.status.elapsed}`;
               if (q('SELECT 1 FROM notif_sent WHERE device=? AND k=?', [t.token, k]).length) continue;
               db.run('INSERT INTO notif_sent(device,k,at) VALUES(?,?,?)', [t.token, k, Date.now()]);
-              send(t.token, 'liveactivity', { aps: { timestamp: Math.floor(Date.now() / 1000), event: done ? 'end' : 'update', 'content-state': liveState(f, le),
+              send(t.token, 'liveactivity', { aps: { timestamp: Math.floor(Date.now() / 1000), event: done ? 'end' : 'update', 'content-state': liveState(f, lastEventText(lastEv,subs.prefs.get(t.device)?.language)),
                 ...(done ? { 'dismissal-date': Math.floor(Date.now() / 1000) + 900 } : {}) } }, t.device);
             }
             // push-to-start at kickoff for devices that follow a team in this match
             if ((!prev || prev.status === 'NS') && f.fixture.status.short === '1H') {
               const short = n => String(n || '').replace(/ /g, '').slice(0, 3).toUpperCase();
               for (const t of subs.toks.filter(t => t.kind === 'pushtostart' && interested(subs.prefs.get(t.device), f))) {
+                const labels=fixtureLabels(f,subs.prefs.get(t.device)?.language);
                 const k = `${id}:pts`; if (q('SELECT 1 FROM notif_sent WHERE device=? AND k=?', [t.device, k]).length) continue;
                 db.run('INSERT INTO notif_sent(device,k,at) VALUES(?,?,?)', [t.device, k, Date.now()]);
                 send(t.token, 'pushtostart', { aps: { timestamp: Math.floor(Date.now() / 1000), event: 'start', 'attributes-type': 'MatchActivityAttributes',
-                  attributes: { fixtureId: id, league: f.league.name, homeName: f.teams.home.name, awayName: f.teams.away.name, homeShort: short(f.teams.home.name), awayShort: short(f.teams.away.name) },
-                  'content-state': liveState(f), alert: { title: `${f.teams.home.name} × ${f.teams.away.name}`, body: f.league.name } } }, t.device);
+                  attributes: { fixtureId: id, names:{ar:fixtureLabels(f,"ar"),en:fixtureLabels(f,"en")}, league: labels.league, homeName: labels.home, awayName: labels.away, homeShort: short(labels.home), awayShort: short(labels.away) },
+                  'content-state': liveState(f), alert: { title: labels.home+" × "+labels.away, body: labels.league } } }, t.device);
               }
             }
           }

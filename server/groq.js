@@ -80,20 +80,23 @@ class GroqAnalyst {
       return choice.message.content;
     } finally { if (this.welcomeController === controller) this.welcomeController = null; }
   }
-  async answer(question, evidence, history = []) {
+  async answer(question, evidence, history = [], language) {
     this.welcomeController?.abort();
     if (this.active) throw new ServiceError('AI_BUSY', 429);
     if (this.now() < this.blockedUntil) throw this.quotaError();
     this.active = true;
     try {
-      const data = JSON.stringify(evidence);
+      const requested=['ar','en'].includes(language);
+      const display=requested ? require('./football-names').localizeEvidence(evidence,language) : evidence;
+      const system=requested ? SYSTEM_PROMPT.replace('Reply in the language of the user question (Arabic or English).', 'The user selected '+(language==='ar'?'Arabic':'English')+' in settings. Write the whole answer in that language.') : SYSTEM_PROMPT;
+      const data = JSON.stringify(display);
       if (Buffer.byteLength(data) > 18000) throw new ServiceError('AI_EVIDENCE_TOO_LARGE', 413);
       const r = await this.fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(60000),
         headers: { authorization: `Bearer ${this.key}`, 'content-type': 'application/json' },
         body: JSON.stringify({ model: MODEL, reasoning_effort: 'high', max_completion_tokens: 5000,
-          messages: [{ role: 'system', content: SYSTEM_PROMPT },
-          { role: 'user', content: JSON.stringify({ question, conversationHistory: history, evidence }) } ] })
+          messages: [{ role: 'system', content: system },
+          { role: 'user', content: JSON.stringify({ question, conversationHistory: history, evidence:display }) } ] })
       });
       if (r.status === 429) {
         const retry = Number(r.headers.get('retry-after'));
@@ -119,8 +122,8 @@ class GroqAnalyst {
     } finally { this.active = false; }
   }
 }
-function mountGroq(app, { analyst, provider }) {
-  require('./chat').mountChat(app, { analyst, provider });
+function mountGroq(app, { analyst, provider, schedules }) {
+  require('./chat').mountChat(app, { analyst, provider, schedules });
   require('./welcome').mountWelcome(app, { analyst, provider });
   app.post('/api/analyst/evaluate', async (req, res) => {
     analyst.authorize(req.get('authorization'));

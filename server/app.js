@@ -281,7 +281,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     const q = req.query.q.trim();
     if (q.length < 3) return res.json({ q, teams: [], leagues: [], players: [], matches: [], notes: ['Enter at least 3 characters'] });
     const aliases = { 'هافرتز':'Havertz','هالاند':'Haaland','مبابي':'Mbappe','يامال':'Yamal','أرسنال':'Arsenal','آرسنال':'Arsenal','ارسنال':'Arsenal','صلاح':'Mohamed Salah','دوري أبطال أوروبا':'UEFA Champions League','برشلونة': 'Barcelona', 'ريال مدريد': 'Real Madrid', 'ليفربول': 'Liverpool', 'مانشستر سيتي': 'Manchester City', 'باريس': 'Paris Saint Germain', 'الهلال': 'Al Hilal', 'النصر': 'Al Nassr', 'العين': 'Al Ain' };
-    const search = aliases[q] || q;
+    const search = aliases[q] || require('./football-names').englishQuery(q);
     const sections=await Promise.allSettled([get('/teams',{search},3600000),get('/leagues',{search},3600000),
       search.length>=4?get('/players/profiles',{search},86400000):Promise.resolve({data:[]})]);
     const [teams,leagues,players]=sections.map(p=>p.value);
@@ -310,6 +310,9 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     if (b.followedPlayers != null && (!Array.isArray(b.followedPlayers) || b.followedPlayers.length > 500 ||
         b.followedPlayers.some(x => !x || !Number.isSafeInteger(x.id) || x.id <= 0 || (x.team != null && (!Number.isSafeInteger(x.team) || x.team <= 0))))) throw new ServiceError('INVALID_PREFERENCES',400);
     const body = Object.fromEntries(['favTeams', 'favLeagues', 'saved', 'muted', 'level'].map(k => [k, b[k]]));
+    if (b.language !== undefined && !['ar','en'].includes(b.language)) throw new ServiceError('INVALID_PREFERENCES',400);
+    const previousLang = b.language ?? JSON.parse(storage.q('SELECT body FROM prefs WHERE device=?',[req.params.device])[0]?.body || '{}').language;
+    if (previousLang) body.language=previousLang;
     if (Array.isArray(b.followedPlayers)) body.followedPlayers = b.followedPlayers.map(({id,team})=>({id,team}));
     storage.db.run('INSERT INTO prefs(device,body,at) VALUES(?,?,?) ON CONFLICT(device) DO UPDATE SET body=excluded.body,at=excluded.at',
       [req.params.device, JSON.stringify(body), Date.now()]);
@@ -382,7 +385,7 @@ function createApp({ provider, storage, storageMode = 'persistent', observations
     players.sort((a, b) => score(b) - score(a) || a.id - b.id);
     res.json({ date: day, fetchedAt: r.fetchedAt, stale: r.stale || daily.stale, players: players.slice(0, 10) });
   });
-  if (analyst) require('./groq').mountGroq(app, { analyst, provider });
+  if (analyst) require('./groq').mountGroq(app, { analyst, provider, schedules });
   app.use((_req, res) => res.status(404).json({ error: 'NOT_FOUND' }));
   if (schedules) app.use(async (err, req, res, next) => {
     if (req.method !== 'GET' || !scheduleFallbackErrors.has(err.code)) return next(err);

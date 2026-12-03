@@ -49,7 +49,7 @@ async function externalDossier(id,section,query) {
     try {
       const player=await require('./player-premier').premierRecord(id,null,null,cachedJSON,identity,require('./premier-portraits'));
       const e=player?.element;
-      if(e?.news && e.news_added) news.push({title:e.news,date:e.news_added,category:'news',source:'Premier League',url:'https://fantasy.premierleague.com/'});
+      if(e?.news && e.news_added) news.push({title:e.news,titleAr:require('./notification-language').premierNews(e.news),date:e.news_added,category:'news',source:'Premier League',url:'https://fantasy.premierleague.com/'});
     } catch { /* Keep any dated and independently verified publications. */ }
     return {news,injuries:article?.injuries,valuations:article?.valuations,heatmap:article?.heatmap};
   }

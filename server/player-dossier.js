@@ -77,7 +77,8 @@ function registerPlayerDossier(app, get, id) {
       if (medical.status === 'rejected' && moves.status === 'rejected') throw medical.reason;
       const news = moves.status === 'fulfilled' ? moves.value.filter(x=>x.player?.id===player).flatMap(x=>x.transfers||[])
         .filter(t=>t.date && t.teams?.in?.name && t.teams?.out?.name)
-        .map(t=>({date:t.date,title:t.teams.out.name+' → '+t.teams.in.name,category:'transfer',detail:t.type,source:'API-Football'})) : [];
+        .map(t=>({date:t.date,title:t.teams.out.name+' → '+t.teams.in.name,
+          titleAr:require('./football-names').name('club',t.teams.out,'ar')+' ← '+require('./football-names').name('club',t.teams.in,'ar'),category:'transfer',detail:t.type,source:'API-Football'})) : [];
       news.push(...(article?.news || []).filter(a=>!news.some(x=>x.date===a.date && x.category===a.category)));
       const injuries=medical.status === 'fulfilled' ? medical.value.filter(x=>x.type && x.start && !/suspend|yellow card|red card|international duty/i.test(x.type))
         .map(x=>({type:x.type,start:x.start,end:x.end && x.end <= new Date().toISOString().slice(0,10)?x.end:undefined})) : undefined;
