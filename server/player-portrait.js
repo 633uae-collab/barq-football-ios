@@ -2,6 +2,7 @@
 const {cachedJSON} = require('./player-external');
 const {ServiceError} = require('./provider');
 const day = 86400000;
+const missingTTL = 5 * 60 * 1000;
 const cache = new Map(), waiting = new Map(), pending = new Map();
 let running = false;
 const plain = html => String(html || '').replace(/<[^>]*>/g,'').replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;/g,"'").trim();
@@ -18,7 +19,7 @@ function portrait(page) {
 }
 async function resolve(ids) {
   const query='SELECT ?id ?person ?photo WHERE { VALUES ?id { '+ids.map(n=>'"'+n+'"').join(' ')+' } ?person wdt:P3681 ?id; wdt:P18 ?photo. }';
-  const wd=await cachedJSON('https://query.wikidata.org/sparql?'+new URLSearchParams({query,format:'json'}));
+  const wd=await cachedJSON('https://query.wikidata.org/sparql?'+new URLSearchParams({query,format:'json'}),missingTTL);
   const byID=new Map();
   for (const row of wd.results?.bindings || []) {
     const id=Number(row.id?.value);
@@ -49,13 +50,19 @@ async function resolve(ids) {
       ' } ?person rdfs:label ?name; wdt:P106 wd:Q937857; wdt:P569 ?dob. FILTER(SUBSTR(STR(?dob),1,10)=?birth) '+
       'FILTER NOT EXISTS {?person wdt:P3681 ?other FILTER(?other != ?id)} OPTIONAL {?person wdt:P18 ?photo} }';
     try {
-      const named=await cachedJSON('https://query.wikidata.org/sparql?'+new URLSearchParams({query:namesQuery,format:'json'}));
+      const named=await cachedJSON('https://query.wikidata.org/sparql?'+new URLSearchParams({query:namesQuery,format:'json'}),missingTTL);
       for (const row of named.results?.bindings || []) {
         const id=Number(row.id?.value), person=row.person?.value;
         if (!missing.includes(id) || !person) continue;
         const prior=byID.get(id);
         if (prior===null || (prior && prior.person!==person)) { byID.set(id,null);continue; }
-        const title=row.photo?.value && 'File:'+decodeURIComponent(new URL(row.photo.value).pathname.split('/').pop()).replaceAll('_',' ');
+        let title;
+        if (row.photo?.value) {
+          try {
+            const file=decodeURIComponent(new URL(row.photo.value).pathname.split('/').pop()).replaceAll('_',' ');
+            if (file && !file.includes('|')) title='File:'+file;
+          } catch { /* Still count this identity when checking for ambiguous names. */ }
+        }
         if (!prior || (!prior.title && title)) byID.set(id,{person,title});
       }
     } catch { /* Keep portraits already tied to a registered identifier. */ }
@@ -64,7 +71,7 @@ async function resolve(ids) {
   if (!titles.length) return new Map();
   const data=await cachedJSON('https://commons.wikimedia.org/w/api.php?'+new URLSearchParams({
     action:'query',format:'json',prop:'imageinfo',titles:titles.join('|'),iiprop:'url|extmetadata',iiurlwidth:'250'
-  }));
+  }),missingTTL);
   const assets=new Map(Object.values(data.query?.pages || {}).map(p=>[p.title,portrait(p)]));
   for (const row of data.query?.normalized || []) if (assets.has(row.to)) assets.set(row.from,assets.get(row.to));
   return new Map([...byID].map(([id,item])=>[id,assets.get(item?.title)]));
@@ -91,7 +98,7 @@ function playerPortrait(id) {
   const n=id-4e9;
   if (!Number.isSafeInteger(n) || n<=0 || n>=1e9) return;
   const old=cache.get(n);
-  if (old && Date.now()-old.at < day) return old.image;
+  if (old && Date.now()-old.at < (old.image ? day : missingTTL)) return old.image;
   if (pending.has(n)) return pending.get(n);
   if (pending.size>=120) throw new ServiceError('PLAYER_PROVIDER_UNAVAILABLE');
   const task=new Promise((resolve,reject)=>waiting.set(n,{resolve,reject}));
