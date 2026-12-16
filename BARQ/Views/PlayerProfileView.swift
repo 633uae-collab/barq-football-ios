@@ -204,7 +204,10 @@ struct PlayerView: View {
             let response: PlayerResponse = try await API.shared.get(path, maxAge: retry == 0 ? 600 : 0, attempts: 2)
             try Task.checkCancellation()
             guard response.player?.id == playerId else { throw APIError.server("PLAYER_NOT_FOUND") }
-            profile = response; baseError = nil
+            var refreshed = response
+            let retained = profile.map { refreshed.restoreMissingStats(from: $0) } ?? false
+            profile = refreshed
+            baseError = retained ? "تعذر تحديث البيانات. المعروض آخر نسخة محمّلة" : nil
         } catch {
             guard !Task.isCancelled else { return }
             if profile == nil, let cached: PlayerResponse = await API.shared.saved(path, after: error), cached.player?.id == playerId { profile = cached }
@@ -265,9 +268,13 @@ struct PlayerView: View {
                     }
                     try Task.checkCancellation()
                     guard data.player?.id == identity, data.season == season else { throw APIError.badResponse }
-                    historyStats[season] = (data.stats ?? []).filter { $0.league?.season == nil || $0.league?.season == season }
+                    let rows = (data.stats ?? []).filter { $0.league?.season == nil || $0.league?.season == season }
+                    if rows.allSatisfy({ PlayerMetric.list($0).isEmpty }), historyStats[season]?.isEmpty == false {
+                        throw APIError.badResponse
+                    }
+                    historyStats[season] = rows
                 }
-                if sections["seasons"] == nil { sections["seasons"] = try await dossier("seasons", suffix: "?league=\(primary?.league?.id ?? 0)&season=\(baseSeason ?? 0)") }
+                if sections["seasons"] == nil || retry > 0 { sections["seasons"] = try await dossier("seasons", suffix: "?league=\(primary?.league?.id ?? 0)&season=\(baseSeason ?? 0)") }
             default:
                 let key = pane == .news ? "updates" : pane == .career ? "career" : "honours"
                 if sections[key] == nil || retry > 0 { sections[key] = try await dossier(key) }

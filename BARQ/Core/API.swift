@@ -135,10 +135,26 @@ actor API {
             try Task.checkCancellation()
             try checkBudget(path)
             do {
-                let data = try await fetchOnce(path)
+                var data = try await fetchOnce(path)
                 try Task.checkCancellation()
                 guard generation == scope else { throw CancellationError() }
-                _ = try JSONDecoder().decode(T.self, from: data)
+                let decoded = try JSONDecoder().decode(T.self, from: data)
+                if var profile = decoded as? PlayerResponse {
+                    let parts = path.prefix { $0 != "?" }.split(separator: "/")
+                    guard let id = parts.last.flatMap({ Int($0) }), profile.player?.id == id else {
+                        throw APIError.server("PLAYER_NOT_FOUND")
+                    }
+                    if let bytes = mem[path]?.1 ?? snapshotDisk.load(snapshotScope + "|" + path),
+                       let previous = try? JSONDecoder().decode(PlayerResponse.self, from: bytes),
+                       profile.restoreMissingStats(from: previous) {
+                        // Keep the original snapshot timestamp. A partial result must not
+                        // extend the lifetime of old metrics or suppress the next fetch.
+                        return try JSONEncoder().encode(profile)
+                    }
+                }
+                if let detail = decoded as? MatchDetail, path.hasPrefix("/api/match/"),
+                   let id = Int(path.dropFirst("/api/match/".count).prefix(while: { $0.isNumber })),
+                   detail.match.id != id { throw APIError.badResponse }
                 if mem.count >= 128, let oldest = mem.min(by: { $0.value.0 < $1.value.0 })?.key {
                     mem.removeValue(forKey: oldest)
                 }

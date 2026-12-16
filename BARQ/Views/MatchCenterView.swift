@@ -21,6 +21,7 @@ struct MatchCenterView: View {
     @State private var pendingY: CGFloat?   // last compensated offset; offsetY lags one layout pass behind scrollTo
     @State private var stabilizer = TimelineOrder.Stabilizer()   // keeps events across transiently shorter API responses
     @State private var contentH: CGFloat = 0
+    @State private var latestLoad = UUID()
     @State private var replayStep = 0
     private var replay: Bool { UserDefaults.standard.bool(forKey: "replay") }
     private var refreshSeconds: Double { replay ? 6 : 15 }
@@ -122,12 +123,18 @@ struct MatchCenterView: View {
             }
         }
     }
-    func load() async {
+    @MainActor func load() async {
+        guard !Task.isCancelled else { return }
+        let token = UUID()
+        latestLoad = token
+        holdPosition = false
+        pendingY = nil
         // QA replay mode (-replay YES): steps through REAL snapshots recorded from the backend during a live match.
         let path = replay ? "/api/replay/\(fixtureId)/\(replayStep)" : "/api/match/\(fixtureId)"
         do {
             let new: MatchDetail = try await API.shared.get(path)
             guard !Task.isCancelled else { return }
+            guard latestLoad == token else { return }
             if replay { replayStep += 1 }
             var merged = new
             merged.resolveLineupPhotos(previous: d)
@@ -155,13 +162,19 @@ struct MatchCenterView: View {
             if holdPosition {
                 // Final exact correction once lazy rows have been measured: keep the reader's content where it was.
                 try? await Task.sleep(for: .milliseconds(450))
+                guard latestLoad == token, !Task.isCancelled else { return }
                 var t = Transaction(); t.disablesAnimations = true
                 withTransaction(t) { scrollPos.scrollTo(y: y0 + (contentH - h0)) }
-                try? await Task.sleep(for: .milliseconds(300)); holdPosition = false; pendingY = nil
+                try? await Task.sleep(for: .milliseconds(300))
+                guard latestLoad == token else { return }
+                holdPosition = false; pendingY = nil
             }
         } catch {
             guard !Task.isCancelled else { return }
-            if d == nil && !replay, var saved: MatchDetail = await API.shared.saved(path, after: error) {
+            guard latestLoad == token else { return }
+            let fallback: MatchDetail? = d == nil && !replay ? await API.shared.saved(path, after: error) : nil
+            guard latestLoad == token, !Task.isCancelled else { return }
+            if var saved = fallback, saved.match.id == fixtureId {
                 saved.resolveLineupPhotos()
                 d = saved
             }

@@ -15,13 +15,13 @@ private struct PortraitRecord: Codable {
     let savedAt: Date
 }
 
-private struct PortraitRequest: Hashable {
+struct PortraitRequest: Hashable {
     let role: PortraitRole
     let id: Int?
     let sourceID: Int?
     let addresses: [String]
     var identity: String? {
-        if let id = id ?? sourceID, id > 0 { return "\(role.rawValue):\(id)" }
+        if let id = [id, sourceID].compactMap({ $0 }).first(where: { $0 > 0 }) { return "\(role.rawValue):\(id)" }
         return addresses.first.map { "\(role.rawValue):url:\($0)" }
     }
 }
@@ -85,7 +85,7 @@ private struct LoadedPortrait {
             let record = PortraitRecord(address: address, credit: address == previous?.address ? previous?.credit : nil, savedAt: Date())
             return LoadedPortrait(identity: identity, pixels: pixels, record: record)
         }
-        guard request.role == .player, let lookupID = request.sourceID ?? request.id, lookupID > 0 else { return nil }
+        guard request.role == .player, let lookupID = [request.sourceID, request.id].compactMap({ $0 }).first(where: { $0 > 0 }) else { return nil }
         struct Response: Decodable { let id: Int; let portrait: PortraitCredit? }
         let route = "/api/player/\(lookupID)/portrait"
         guard let response: Response = try? await API.shared.get(route, maxAge: 0, attempts: 1),
@@ -127,6 +127,7 @@ struct PlayerPortrait: View {
     @State private var loaded: LoadedPortrait?
     @State private var missed: PortraitRequest?
     @State private var retry = 0
+    @State private var lastReconnect: Date?
     private var request: PortraitRequest {
         let primary = role == .player ? playerPortraitAddress(id) : portraitAddress(id: id, kind: "coachs")
         let external = role == .player ? playerPortraitAddress(sourceID) : nil
@@ -136,7 +137,9 @@ struct PlayerPortrait: View {
             if u.host == "media.api-sports.io", components.contains("football") {
                 let bucket = role == .player ? "players" : "coachs"
                 guard components.dropLast().last == bucket else { return false }
-                if let id, (1..<4_000_000_000).contains(id), let candidate = Int(u.deletingPathExtension().lastPathComponent) { return candidate == id }
+                guard let candidate = Int(u.deletingPathExtension().lastPathComponent), candidate > 0 else { return false }
+                let known = [id,sourceID].compactMap { $0 }.filter { (1..<4_000_000_000).contains($0) }
+                if let expected = known.first { return candidate == expected }
             }
             if u.host == "a.espncdn.com", u.path.contains("/headshots/soccer/players/"),
                let known = [id,sourceID].compactMap({ $0 }).first(where: { $0 > 4_000_000_000 }),
@@ -185,8 +188,23 @@ struct PlayerPortrait: View {
             let result = await PersonPortraitStore.shared.load(target, reconnect: retry > 0)
             guard !Task.isCancelled else { return }
             if let result { loaded = result; missed = nil }
-            else { missed = target }
+            else {
+                missed = target
+                // A reconnect can join a request started while offline. Allow one fresh attempt.
+                if retry > 0 {
+                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
+                    if let recovered = await PersonPortraitStore.shared.load(target, reconnect: true), !Task.isCancelled {
+                        loaded = recovered
+                        missed = nil
+                    }
+                }
+            }
         }
-        .onFootballReconnect { if shown == nil { retry += 1 } }
+        .onChange(of: target.identity) { _, _ in retry = 0; lastReconnect = nil }
+        .onFootballReconnect {
+            guard shown == nil, lastReconnect.map({ Date().timeIntervalSince($0) >= 15 }) ?? true else { return }
+            lastReconnect = Date()
+            retry += 1
+        }
     }
 }

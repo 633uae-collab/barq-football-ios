@@ -219,6 +219,15 @@ struct MatchDetail: Codable {
         if let previous, previous.match.id == match.id, previous.match.home.id == match.home.id,
            previous.match.away.id == match.away.id, !["CANC", "PST", "ABD"].contains(match.status.short) {
             prior = previous.lineups
+            // A live poll can temporarily omit one side or its entire statistics block.
+            for side in previous.statistics where !side.statistics.isEmpty {
+                guard side.team.id == match.home.id || side.team.id == match.away.id else { continue }
+                if let i = statistics.firstIndex(where: { $0.team.id == side.team.id }) {
+                    if statistics[i].statistics.isEmpty { statistics[i] = side }
+                } else { statistics.append(side) }
+            }
+            if players?.isEmpty != false { players = previous.players }
+            if standouts?.isEmpty != false { standouts = previous.standouts }
             for side in prior where !lineups.contains(where: { $0.team.id == side.team.id }) {
                 lineups.append(side)
             }
@@ -360,6 +369,17 @@ struct PlayerDossier: Decodable {
     var matches: [PlayerAppearance]?
 }
 struct PlayerResponse: Codable { var player: PlayerInfo?; var stats: [PlayerSeasonStat]?; var season: Int? }
+extension PlayerResponse {
+    mutating func restoreMissingStats(from previous: PlayerResponse) -> Bool {
+        guard let id = player?.id, id > 0, previous.player?.id == id,
+              let year = season, previous.season == year,
+              !(stats ?? []).contains(where: { !PlayerMetric.list($0).isEmpty }) else { return false }
+        let rows = (previous.stats ?? []).filter { ($0.league?.season == nil || $0.league?.season == year) && !PlayerMetric.list($0).isEmpty }
+        guard !rows.isEmpty else { return false }
+        stats = rows
+        return true
+    }
+}
 struct PlayerAppearance: Codable, Identifiable {
     var id: Int; var date: String; var opponent: String; var league: String?; var fixture: Fixture?; var starter: Bool?; var opponentLogo: String?
     var minutes: Int?; var goals: Int?; var assists: Int?; var rating: String?
