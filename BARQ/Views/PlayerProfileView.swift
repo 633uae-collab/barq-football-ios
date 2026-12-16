@@ -210,6 +210,18 @@ struct PlayerView: View {
             baseError = retained ? "تعذر تحديث البيانات. المعروض آخر نسخة محمّلة" : nil
         } catch {
             guard !Task.isCancelled else { return }
+            if case APIError.temporary = error, retry == 0, profile == nil {
+                do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                guard !Task.isCancelled else { return }
+                if let recovered: PlayerResponse = try? await API.shared.get(path, maxAge: 0, attempts: 1),
+                   recovered.player?.id == playerId, !Task.isCancelled {
+                    profile = recovered
+                    baseError = nil
+                    if season == nil { season = baseSeason }
+                    return
+                }
+            }
+            guard !Task.isCancelled else { return }
             if profile == nil, let cached: PlayerResponse = await API.shared.saved(path, after: error), cached.player?.id == playerId { profile = cached }
             if profile != nil { baseError = "تعذر تحديث البيانات. المعروض آخر نسخة محمّلة" }
             else if case APIError.server("PLAN_LIMIT") = error { baseError = "تعذر جلب البيانات من المزوّد" }

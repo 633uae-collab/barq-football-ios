@@ -21,6 +21,7 @@ struct MatchCenterView: View {
     @State private var pendingY: CGFloat?   // last compensated offset; offsetY lags one layout pass behind scrollTo
     @State private var stabilizer = TimelineOrder.Stabilizer()   // keeps events across transiently shorter API responses
     @State private var contentH: CGFloat = 0
+    @State private var transientFailure = false
     @State private var latestLoad = UUID()
     @State private var replayStep = 0
     private var replay: Bool { UserDefaults.standard.bool(forKey: "replay") }
@@ -111,7 +112,13 @@ struct MatchCenterView: View {
         .alert(msg ?? "", isPresented: Binding(get: { msg != nil }, set: { if !$0 { msg = nil } })) { Button("تم") {} }
         .barqDestinations()
         .onFootballReconnect { if error != nil { Task { await load() } } }
-        .task { await load() }
+        .task {
+            await load()
+            guard !Task.isCancelled, d == nil, transientFailure, !replay else { return }
+            let failed = latestLoad
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            if failed == latestLoad && d == nil { await load() }
+        }
         .task {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(refreshSeconds))
@@ -127,6 +134,7 @@ struct MatchCenterView: View {
         guard !Task.isCancelled else { return }
         let token = UUID()
         latestLoad = token
+        transientFailure = false
         holdPosition = false
         pendingY = nil
         // QA replay mode (-replay YES): steps through REAL snapshots recorded from the backend during a live match.
@@ -178,6 +186,7 @@ struct MatchCenterView: View {
                 saved.resolveLineupPhotos()
                 d = saved
             }
+            if case APIError.temporary = error { transientFailure = true }
             self.error = error.localizedDescription
         }
     }

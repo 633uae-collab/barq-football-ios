@@ -131,11 +131,13 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 class ReplayServer(ThreadingHTTPServer):
+    request_queue_size = 128
+    daemon_threads = True
     def get_request(self):
         # A preconnected simulator socket must not block the accept loop while
         # another session is waiting to send its TLS ClientHello.
         sock, address = super().get_request()
-        sock.settimeout(10)
+        sock.settimeout(30)
         return context.wrap_socket(sock, server_side=True, do_handshake_on_connect=False), address
 
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
