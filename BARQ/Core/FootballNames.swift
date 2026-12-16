@@ -191,6 +191,7 @@ enum FootballTerm {
         "Total shots":"إجمالي التسديدات","Shots on target":"تسديدات على المرمى","Total passes":"إجمالي التمريرات","Pass accuracy":"دقة التمرير","Fouls committed":"الأخطاء المرتكبة","Corner kicks":"الركنيات"]
     static func value(_ raw: String) -> String {
         let en = L.lang == "en"
+        if en && (raw == "هدف" || raw == "Normal Goal") { return "Goal" }
         if let match=translations.first(where: { $0.key.caseInsensitiveCompare(raw) == .orderedSame || $0.value == raw }) { return en ? match.key : match.value }
         if let dash=raw.range(of:" - "),translations.keys.contains(String(raw[..<dash.lowerBound])) {
             return value(String(raw[..<dash.lowerBound])) + " · " + String(raw[dash.upperBound...])

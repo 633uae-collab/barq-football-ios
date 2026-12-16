@@ -80,24 +80,27 @@ final class PushPayloadTests: XCTestCase {
         XCTAssertTrue(Notifier.allowed(i, density: 0, favoriteNames: [], mutedNames: [], fixtureSaved: false))
     }
     func testStateFromRealEvents() throws {
-        let j = #"{"match":{"id":1,"date":"","ts":0,"status":{"short":"2H","elapsed":70},"league":{"id":1,"name":"L"},"home":{"id":1,"name":"A"},"away":{"id":2,"name":"B"},"goals":{"home":1,"away":0}},"events":[{"time":{"elapsed":12},"team":{"id":1,"name":"A"},"player":{"id":5,"name":"Salah"},"type":"Goal","detail":"Normal Goal"},{"time":{"elapsed":40},"team":{"id":2,"name":"B"},"type":"subst"}],"lineups":[],"statistics":[]}"#
+        let j = #"{"match":{"id":1,"date":"","ts":0,"status":{"short":"2H","elapsed":70},"league":{"id":1,"name":"L"},"home":{"id":1,"name":"A"},"away":{"id":2,"name":"B"},"goals":{"home":1,"away":0}},"events":[{"time":{"elapsed":12},"team":{"id":1,"name":"A"},"player":{"id":4000173896,"name":"Mohamed Salah"},"type":"Goal","detail":"Normal Goal"},{"time":{"elapsed":40},"team":{"id":2,"name":"B"},"type":"subst"}],"lineups":[],"statistics":[]}"#
         let d = try JSONDecoder().decode(MatchDetail.self, from: Data(j.utf8))
         let s = MatchActivityAttributes.ContentState.from(d)
-        XCTAssertEqual(s.minute, 70); XCTAssertEqual(s.homeGoals, 1); XCTAssertEqual(s.lastEvent, "هدف - Salah 12'")
+        XCTAssertEqual(s.minute, 70); XCTAssertEqual(s.homeGoals, 1); XCTAssertEqual(s.lastEvent, (L.lang == "en" ? "Goal - Mohamed Salah 12'" : "هدف - محمد صلاح 12'"))
     }
     func testLiveUpdateKeepsLastEventWhenTheNewPayloadHasNone() throws {
-        let earlier = #"{"match":{"id":1,"date":"","ts":0,"status":{"short":"2H","elapsed":70},"league":{"id":1,"name":"L"},"home":{"id":1,"name":"A"},"away":{"id":2,"name":"B"},"goals":{"home":1,"away":0}},"events":[{"time":{"elapsed":70},"team":{"id":2,"name":"B"},"type":"Card","detail":"Yellow Card"},{"time":{"elapsed":12},"team":{"id":1,"name":"A"},"player":{"id":5,"name":"Salah"},"type":"Goal","detail":"Normal Goal"}],"lineups":[],"statistics":[]}"#
+        let earlier = #"{"match":{"id":1,"date":"","ts":0,"status":{"short":"2H","elapsed":70},"league":{"id":1,"name":"L"},"home":{"id":1,"name":"A"},"away":{"id":2,"name":"B"},"goals":{"home":1,"away":0}},"events":[{"time":{"elapsed":70},"team":{"id":2,"name":"B"},"type":"Card","detail":"Yellow Card"},{"time":{"elapsed":12},"team":{"id":1,"name":"A"},"player":{"id":4000173896,"name":"Mohamed Salah"},"type":"Goal","detail":"Normal Goal"}],"lineups":[],"statistics":[]}"#
         let withGoal = try JSONDecoder().decode(MatchDetail.self, from: Data(earlier.utf8))
-        XCTAssertEqual(MatchActivityAttributes.ContentState.from(withGoal).lastEvent, "Yellow Card - B 70'")
+        let added = earlier.replacingOccurrences(of: "\"elapsed\":70", with: "\"elapsed\":90,\"extra\":4")
+        let stoppage = try JSONDecoder().decode(MatchDetail.self, from: Data(added.utf8))
+        XCTAssertEqual(MatchActivityAttributes.ContentState.from(stoppage).lastEvent, L.lang == "en" ? "Yellow Card - B 90+4'" : "بطاقة صفراء - ب 90+4'")
+        XCTAssertEqual(MatchActivityAttributes.ContentState.from(withGoal).lastEvent, (L.lang == "en" ? "Yellow Card - B 70'" : "بطاقة صفراء - ب 70'"))
         let empty = #"{"match":{"id":1,"date":"","ts":0,"status":{"short":"2H","elapsed":71},"league":{"id":1,"name":"L"},"home":{"id":1,"name":"A"},"away":{"id":2,"name":"B"},"goals":{"home":1,"away":0}},"events":[],"lineups":[],"statistics":[]}"#
         let blank = try JSONDecoder().decode(MatchDetail.self, from: Data(empty.utf8))
-        let existing = MatchActivityAttributes.ContentState(homeGoals: 1, awayGoals: 0, minute: 70, status: "2H", lastEvent: "هدف - Salah 12'", insight: "ضغط")
+        let existing = MatchActivityAttributes.ContentState(homeGoals: 1, awayGoals: 0, minute: 70, status: "2H", lastEvent: (L.lang == "en" ? "Goal - Mohamed Salah 12'" : "هدف - محمد صلاح 12'"), insight: "ضغط")
         let next = LiveActivities.nextState(existing: existing, detail: blank)
         XCTAssertEqual(next.minute, 71)
-        XCTAssertEqual(next.lastEvent, "هدف - Salah 12'")
+        XCTAssertEqual(next.lastEvent, (L.lang == "en" ? "Goal - Mohamed Salah 12'" : "هدف - محمد صلاح 12'"))
         XCTAssertEqual(next.insight, "ضغط")
         let replaced = LiveActivities.nextState(existing: existing, detail: withGoal, insight: "جديد")
-        XCTAssertEqual(replaced.lastEvent, "Yellow Card - B 70'")
+        XCTAssertEqual(replaced.lastEvent, (L.lang == "en" ? "Yellow Card - B 70'" : "بطاقة صفراء - ب 70'"))
         XCTAssertEqual(replaced.insight, "جديد")
     }
 

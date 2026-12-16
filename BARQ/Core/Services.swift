@@ -202,7 +202,8 @@ extension MatchActivityAttributes.ContentState {
         }
         let last = ev.map { e -> String in
             let kind = FootballTerm.value(e.detail ?? (e.type == "Goal" ? "هدف" : "بطاقة"))
-            return "\(kind) - \(e.player?.label() ?? e.team.label) \(e.time.elapsed ?? 0)'"
+            let extra = (e.time.extra ?? 0) > 0 ? "+\(e.time.extra ?? 0)" : ""
+            return "\(kind) - \(e.player?.label() ?? e.team.label) \(e.time.elapsed ?? 0)\(extra)'"
         }
         return .init(homeGoals: f.goals.home ?? 0, awayGoals: f.goals.away ?? 0, minute: f.status.elapsed ?? 0,
                      status: f.status.short, lastEvent: last, insight: insight)
